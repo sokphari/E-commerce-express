@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LogIn } from "lucide-react";
 import Button from "../components/Button";
 import Notice from "../components/Notice";
@@ -9,6 +9,7 @@ import { useAuth } from "../hooks/useAuth";
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -20,7 +21,7 @@ export default function LoginPage() {
 
     try {
       await login(form);
-      navigate("/");
+      navigate(location.state?.from || "/", { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

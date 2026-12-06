@@ -9,6 +9,7 @@ function sanitizeUser(user) {
     phone: user.phone,
     role: user.role,
     status: user.status,
+    deletedAt: user.deleted_at || null,
     emailVerifiedAt: user.email_verified_at,
     createdAt: user.created_at,
     updatedAt: user.updated_at,

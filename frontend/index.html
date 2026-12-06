@@ -10,14 +10,16 @@
           var stored = localStorage.getItem("phonehub_theme");
           var theme = stored === "dark" || stored === "light"
             ? stored
-            : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            : "light";
           var root = document.documentElement;
           root.classList.toggle("dark", theme === "dark");
           root.style.colorScheme = theme;
         } catch (e) {}
       })();
     </script>
-    <title>RI-STORE</title>
+    <meta name="theme-color" content="#f5f6f8" />
+    <meta name="description" content="Shop smartphones, accessories, and everyday technology from trusted brands at PhoneHub." />
+    <title>PhoneHub | Smartphones and Accessories</title>
   </head>
   <body>
     <div id="root"></div>

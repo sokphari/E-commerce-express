@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ClipboardList, PackageCheck, Printer, RefreshCw, Truck } from "lucide-react";
+import AdminManagementLayout from "../components/AdminManagementLayout";
+import Notice from "../components/Notice";
+import StatusPill from "../components/StatusPill";
+import { api } from "../api/client";
+import { formatDateTime } from "../lib/format";
+
+const newKey=()=>window.crypto.randomUUID();
+
+function PickLine({item,fulfillmentId,onSaved,onError}){
+  const [quantity,setQuantity]=useState(String(item.pickedQuantity||0));
+  const [inspection,setInspection]=useState(item.inspectionStatus||"PENDING");
+  const [condition,setCondition]=useState(item.productCondition||"NEW");
+  const [location,setLocation]=useState(item.warehouseLocation||"");
+  const [notes,setNotes]=useState(item.inspectionNotes||"");
+  const [saving,setSaving]=useState(false);
+  async function save(){setSaving(true);try{await api.updateAdminPickItem(fulfillmentId,item.id,{pickedQuantity:Number(quantity),inspectionStatus:inspection,productCondition:condition,warehouseLocation:location||undefined,inspectionNotes:notes||undefined});onSaved();}catch(e){onError(e.message);}finally{setSaving(false);}}
+  return <div className="fulfillment-pick-line"><div><strong>{item.productNameSnapshot||item.productName}</strong><small>{item.skuSnapshot||item.sku} · {item.variantSnapshot||item.variant||"Standard"} · Ordered {item.orderedQuantity}, reserved {item.reservedQuantity}</small></div><label>Picked<input type="number" min="0" max={item.reservedQuantity} value={quantity} onChange={(e)=>setQuantity(e.target.value)}/></label><label>Inspection<select value={inspection} onChange={(e)=>setInspection(e.target.value)}><option>PENDING</option><option>PASSED</option><option>FAILED</option></select></label><label>Condition<select value={condition} onChange={(e)=>setCondition(e.target.value)}><option>NEW</option><option>OPEN_BOX</option><option>DAMAGED</option><option>DEFECTIVE</option></select></label><label>Bin / location<input value={location} onChange={(e)=>setLocation(e.target.value)} placeholder="Optional warehouse bin"/></label><label>Inspection note<input value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="Optional note"/></label><button className="button button-secondary" type="button" disabled={saving} onClick={save}>{saving?"Saving…":"Save item"}</button></div>;
+}
+
+function FulfillmentCard({row,mode,onRefresh,onError,onSuccess}){
+  const [record,setRecord]=useState(null);const [busy,setBusy]=useState(false);const [packages,setPackages]=useState("1");const [weight,setWeight]=useState("");const [notes,setNotes]=useState("");
+  const current=record||row;
+  async function start(){setBusy(true);try{const r=await api.startAdminPicking(row.orderId,newKey());setRecord(r.data.fulfillment);onSuccess("Picking started. Inventory remains reserved.");onRefresh();}catch(e){onError(e.message);}finally{setBusy(false);}}
+  async function load(){if(!row.fulfillmentId)return;setBusy(true);try{const r=await api.getAdminFulfillment(row.fulfillmentId);setRecord(r.data);}catch(e){onError(e.message);}finally{setBusy(false);}}
+  async function complete(){setBusy(true);try{const r=await api.completeAdminPicking(current.id,newKey());setRecord(r.data.fulfillment);onSuccess("All items passed picking and inspection.");onRefresh();}catch(e){onError(e.message);}finally{setBusy(false);}}
+  async function pack(){setBusy(true);try{await api.packAdminFulfillment(current.id,{packageCount:Number(packages),packageWeightKg:weight?Number(weight):undefined,notes:notes||undefined},newKey());const shipment=await api.createAdminShipment({fulfillmentId:current.id,deliveryMethod:"STANDARD"},newKey());onSuccess("Fulfillment packed and shipment created.");window.location.assign(`/admin/fulfillment/shipments/${shipment.data.shipment.id}`);}catch(e){onError(e.message);}finally{setBusy(false);}}
+  const items=current.items||row.items||[];
+  const fStatus=current.status||row.pickingStatus;
+  return <article className="admin-panel fulfillment-work-card"><header><div><p className="admin-eyebrow">{row.orderNumber}</p><h2>{row.customerName||"Customer"}</h2><p>{row.customerPhone||"No phone"} · {formatDateTime(row.createdAt)} · {row.totalQuantity} units</p></div><StatusPill status={fStatus}/></header>
+    <div className="fulfillment-items-list">{items.map((item)=><div className="fulfillment-queue-item" key={item.id||item.orderItemId}><span><strong>{item.productNameSnapshot||item.productName}</strong><small>{item.skuSnapshot||item.sku} · {item.variantSnapshot||item.variant||"Standard"}</small></span><span>Qty {item.orderedQuantity} · Reserved {item.reservedQuantity}</span>{mode==="picking"&&current.id&&["PICKING","INVESTIGATION"].includes(fStatus)?<PickLine item={{...item,id:item.id||item.fulfillmentItemId}} fulfillmentId={current.id} onSaved={()=>load()} onError={onError}/>:<span><StatusPill status={item.inspectionStatus||"PENDING"}/></span>}</div>)}</div>
+    {mode==="picking"?<div className="fulfillment-card-actions">{!current.id?<button className="button" disabled={busy} onClick={start}><ClipboardList size={15}/> Start picking</button>:null}{current.id&&!record?<button className="button button-secondary" disabled={busy} onClick={load}>Open pick details</button>:null}{current.id&&["PICKING","INVESTIGATION"].includes(fStatus)?<><button className="button button-secondary" type="button" onClick={()=>window.print()}><Printer size={15}/> Print pick list</button><button className="button" disabled={busy} onClick={complete}>Complete picking</button></>:null}</div>:<div className="fulfillment-pack-form"><label>Packages<input type="number" min="1" value={packages} onChange={(e)=>setPackages(e.target.value)}/></label><label>Weight (kg)<input type="number" min="0" step="0.001" value={weight} onChange={(e)=>setWeight(e.target.value)} placeholder="Optional"/></label><label>Packing notes<input value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="Seal, accessories, or condition note"/></label><button className="button" type="button" disabled={busy||!row.fulfillmentId} onClick={pack}><PackageCheck size={15}/> Pack & create shipment</button></div>}
+  </article>;
+}
+
+export default function AdminFulfillmentQueuePage({mode="picking"}){
+  const [rows,setRows]=useState([]);const [query,setQuery]=useState("");const [page,setPage]=useState(1);const [limit,setLimit]=useState(20);const [fromDate,setFromDate]=useState("");const [toDate,setToDate]=useState("");const [sort,setSort]=useState("oldest");const [pagination,setPagination]=useState(null);const [loading,setLoading]=useState(true);const [refresh,setRefresh]=useState(0);const [error,setError]=useState("");const [success,setSuccess]=useState("");
+  const load=useCallback(async()=>{setLoading(true);setError("");try{const p=new URLSearchParams({page:String(page),limit:String(limit),sort});if(query.trim())p.set("search",query.trim());if(fromDate)p.set("fromDate",fromDate);if(toDate)p.set("toDate",toDate);if(mode==="packing")p.set("status","PICKED");const r=await api.getAdminFulfillmentQueue(`?${p}`);setRows(r.data||[]);setPagination(r.pagination||null);}catch(e){setError(e.message);}finally{setLoading(false);}},[page,limit,query,fromDate,toDate,sort,mode]);
+  useEffect(()=>{const t=setTimeout(()=>load(),query?250:0);return()=>clearTimeout(t);},[load,refresh,query]);
+  const isPicking=mode==="picking";
+  return <AdminManagementLayout title={isPicking?"Warehouse picking":"Packing queue"} actions={<><Link className="button button-secondary" to="/admin/fulfillment">Overview</Link><button className="admin-icon-action" onClick={()=>setRefresh((n)=>n+1)} aria-label="Refresh queue"><RefreshCw size={16}/></button></>}>
+    {error?<Notice tone="error">{error}</Notice>:null}{success?<Notice tone="success">{success}</Notice>:null}
+    <section className="admin-panel"><header className="admin-panel-header"><div><p className="admin-eyebrow">{isPicking?"Reservation-safe warehouse work":"Packed goods preparation"}</p><h2>{isPicking?"Orders ready for picking":"Orders ready for packing"}</h2><p>{isPicking?"Confirm the exact reserved items and quality before completing the pick.":"Only fully picked and inspected orders can be packed and converted into shipments."}</p></div><Link className="button button-secondary" to="/admin/fulfillment/shipments"><Truck size={15}/> Shipments</Link></header>
+      <div className="fulfillment-toolbar"><label>Search order or customer<input value={query} onChange={(e)=>{setQuery(e.target.value);setPage(1);}} placeholder="Order number, customer name, or email"/></label><label>From<input type="date" value={fromDate} onChange={e=>{setFromDate(e.target.value);setPage(1);}}/></label><label>To<input type="date" value={toDate} onChange={e=>{setToDate(e.target.value);setPage(1);}}/></label><label>Sort<select value={sort} onChange={e=>setSort(e.target.value)}><option value="oldest">Oldest first</option><option value="newest">Newest first</option></select></label><label>Rows<select value={limit} onChange={(e)=>{setLimit(Number(e.target.value));setPage(1);}}>{[10,20,50,100].map((n)=><option key={n}>{n}</option>)}</select></label></div>
+      {loading?<div className="admin-order-loading"><div/><div/></div>:rows.length?<div className="fulfillment-card-list">{rows.map((row)=><FulfillmentCard key={row.orderId} row={row} mode={mode} onRefresh={()=>setRefresh((n)=>n+1)} onError={setError} onSuccess={setSuccess}/>)}</div>:<div className="fulfillment-empty"><PackageCheck size={24}/><h3>{isPicking?"No orders waiting for picking":"No orders waiting for packing"}</h3><p>Orders will appear here when their upstream order and reservation state is eligible.</p></div>}
+      {pagination?.totalPages>1?<footer className="fulfillment-pagination"><span>Page {pagination.page} of {pagination.totalPages} · {pagination.totalItems} orders</span><div><button className="button button-secondary" disabled={page<=1} onClick={()=>setPage((n)=>n-1)}>Previous</button><button className="button button-secondary" disabled={page>=pagination.totalPages} onClick={()=>setPage((n)=>n+1)}>Next</button></div></footer>:null}
+    </section>
+  </AdminManagementLayout>;
+}

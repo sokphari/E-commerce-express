@@ -24,6 +24,13 @@ async function ensureValidParent(parentId, currentCategoryId = null) {
   if (!parent) {
     throw new ApiError(404, "Parent category not found");
   }
+  if (parent.status !== "ACTIVE") {
+    throw new ApiError(400, "A new child category must use an active parent");
+  }
+
+  if (currentCategoryId && await categoryRepository.isDescendant(parentId, currentCategoryId)) {
+    throw new ApiError(400, "A category cannot be moved under one of its descendants");
+  }
 }
 
 async function listCategories(query) {
@@ -32,6 +39,7 @@ async function listCategories(query) {
     search: query.search,
     status: query.status || "ACTIVE",
     parentId: query.parentId,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -52,6 +60,7 @@ async function listAdminCategories(query) {
     search: query.search,
     status: query.status,
     parentId: query.parentId,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -73,6 +82,12 @@ async function getCategoryBySlug(slug) {
     throw new ApiError(404, "Category not found");
   }
 
+  return sanitizeCategory(category);
+}
+
+async function getCategoryById(id) {
+  const category = await categoryRepository.findById(id);
+  if (!category) throw new ApiError(404, "Category not found");
   return sanitizeCategory(category);
 }
 
@@ -103,7 +118,7 @@ async function updateCategory(id, input) {
     await ensureUniqueSlug(values.slug, id);
   }
 
-  if (input.parentId) {
+  if (Object.prototype.hasOwnProperty.call(input, "parentId") && input.parentId && input.parentId !== existingCategory.parent_id) {
     await ensureValidParent(input.parentId, id);
   }
 
@@ -125,6 +140,7 @@ module.exports = {
   listCategories,
   listAdminCategories,
   getCategoryBySlug,
+  getCategoryById,
   createCategory,
   updateCategory,
   archiveCategory,

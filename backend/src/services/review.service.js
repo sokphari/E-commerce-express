@@ -1,125 +1,33 @@
 const ApiError = require("../utils/api-error");
-const { getPagination, buildPaginationMeta } = require("../utils/pagination");
-const { sanitizeReview } = require("../utils/review");
-const productRepository = require("../repositories/product.repository");
-const reviewRepository = require("../repositories/review.repository");
-
-async function ensureActiveProduct(productId) {
-  const product = await productRepository.findById(productId);
-
-  if (!product || product.deleted_at) {
-    throw new ApiError(404, "Product not found");
-  }
-
-  if (product.status !== "ACTIVE") {
-    throw new ApiError(400, "Product is not active");
-  }
-
-  return product;
+const {getPagination,buildPaginationMeta}=require("../utils/pagination");
+const productRepository=require("../repositories/product.repository");
+const repo=require("../repositories/review-management.repository");
+const fs=require("node:fs/promises");const path=require("node:path");const {randomUUID}=require("node:crypto");const env=require("../config/env");
+function fail(e){if(e instanceof ApiError)throw e;if(e.statusCode)throw new ApiError(e.statusCode,e.message);if(e.code==="23505")throw new ApiError(409,"A review already exists for this purchased item");throw e;}
+function clean(x,{admin=false,own=false}={}){if(!x)return null;const result={id:x.id,productId:x.product_id,productVariantId:x.product_variant_id,rating:x.rating,title:x.title,comment:x.comment,status:x.status,createdAt:x.created_at,updatedAt:x.updated_at,firstName:x.first_name,lastName:x.last_name,productName:x.product_name,productSlug:x.product_slug,productImageUrl:x.product_image_url,sku:x.sku,variantDescription:x.variant_description,variant:[x.color,x.storage,x.ram].filter(Boolean).join(" · ")||x.variant_description||null,verifiedPurchase:Boolean(x.verified_purchase),helpfulCount:Number(x.helpful_count||0),hasVoted:Boolean(x.has_voted),adminReply:x.admin_reply||null,media:x.media||[]};if(own){result.orderItemId=x.order_item_id;result.moderationFeedback=x.moderation_feedback||x.rejection_reason||null;}if(admin){Object.assign(result,{userId:x.user_id,orderItemId:x.order_item_id,reportCount:Number(x.report_count||0),moderationFeedback:x.rejection_reason||null,reports:x.reports,history:x.history,revisions:x.revisions,orderNumber:x.order_number,editingPublished:Boolean(x.editing_published)});}return result;}
+async function product(productId){const p=await productRepository.findById(productId);if(!p||p.deleted_at)throw new ApiError(404,"Product not found");if(p.status!=="ACTIVE")throw new ApiError(404,"Product not found");}
+async function publicReviews(productId,query,userId){await product(productId);const pg=getPagination(query);const {rows,total}=await repo.listPublicReviews(productId,userId,{...pg,sort:query.sort,rating:query.rating,variantId:query.variantId,withImages:query.withImages});return{data:rows.map(clean),pagination:buildPaginationMeta({page:pg.page,limit:pg.limit,total})};}
+async function summary(productId){await product(productId);return repo.ratingSummary(productId);}
+async function customerReviews(userId,query){const pg=getPagination(query);const result=await repo.listCustomerReviews(userId,pg);return{data:result.rows.map(x=>clean(x,{own:true})),pagination:buildPaginationMeta({page:pg.page,limit:pg.limit,total:result.total})};}
+async function create(userId,productId,input){await product(productId);try{return clean(await repo.createReview({userId,productId,...input}),{own:true});}catch(e){fail(e);}}
+async function edit(userId,id,input){try{const row=await repo.updateCustomerReview({id,userId,...input});if(!row)throw new ApiError(404,"Review not found");return clean(row,{own:true});}catch(e){fail(e);}}
+async function withdraw(userId,id){try{const row=await repo.withdrawReview(id,userId);if(!row)throw new ApiError(404,"Review not found");return row;}catch(e){fail(e);}}
+function stripImageMetadata(buffer,mime){
+ if(mime==="image/jpeg"){let out=[buffer.subarray(0,2)],i=2;while(i<buffer.length){if(buffer[i]!==0xff){out.push(buffer.subarray(i));break;}const marker=buffer[i+1];if(marker===0xda){out.push(buffer.subarray(i));break;}if(marker===0xd9){out.push(buffer.subarray(i,i+2));break;}const length=buffer.readUInt16BE(i+2);const end=i+2+length;if(end>buffer.length)throw new ApiError(400,"Invalid JPEG image");if(![0xe1,0xed,0xfe].includes(marker))out.push(buffer.subarray(i,end));i=end;}return Buffer.concat(out);}
+ if(mime==="image/png"){const chunks=[buffer.subarray(0,8)];let i=8;while(i+12<=buffer.length){const len=buffer.readUInt32BE(i);const end=i+12+len;if(end>buffer.length)throw new ApiError(400,"Invalid PNG image");const type=buffer.toString("ascii",i+4,i+8);if(!["eXIf","tEXt","zTXt","iTXt"].includes(type))chunks.push(buffer.subarray(i,end));i=end;if(type==="IEND")break;}if(i!==buffer.length)throw new ApiError(400,"Invalid PNG image");return Buffer.concat(chunks);}
+ if(mime==="image/webp"){const chunks=[buffer.subarray(0,12)];let i=12;const dropped=new Set(["EXIF","XMP "]);while(i+8<=buffer.length){const len=buffer.readUInt32LE(i+4);const end=i+8+len+(len%2);if(end>buffer.length)throw new ApiError(400,"Invalid WebP image");const type=buffer.toString("ascii",i,i+4);if(!dropped.has(type))chunks.push(buffer.subarray(i,end));i=end;}if(i!==buffer.length)throw new ApiError(400,"Invalid WebP image");const joined=Buffer.concat(chunks);joined.writeUInt32LE(joined.length-8,4);if(joined.toString("ascii",12,16)==="VP8X"&&joined.length>=21)joined[20]&=~0x0c;return joined;}
+ return buffer;
 }
-
-async function listProductReviews(productId, query) {
-  await ensureActiveProduct(productId);
-
-  const pagination = getPagination(query);
-  const { rows, total } = await reviewRepository.listReviews({
-    productId,
-    status: "APPROVED",
-    limit: pagination.limit,
-    offset: pagination.offset,
-  });
-
-  return {
-    data: rows.map(sanitizeReview),
-    pagination: buildPaginationMeta({
-      page: pagination.page,
-      limit: pagination.limit,
-      total,
-    }),
-  };
-}
-
-async function listAdminReviews(query) {
-  const pagination = getPagination(query);
-  const { rows, total } = await reviewRepository.listReviews({
-    productId: query.productId,
-    userId: query.userId,
-    status: query.status,
-    limit: pagination.limit,
-    offset: pagination.offset,
-  });
-
-  return {
-    data: rows.map(sanitizeReview),
-    pagination: buildPaginationMeta({
-      page: pagination.page,
-      limit: pagination.limit,
-      total,
-    }),
-  };
-}
-
-async function createReview(userId, productId, input) {
-  await ensureActiveProduct(productId);
-
-  const existingReview = await reviewRepository.findByUserAndProduct(userId, productId);
-
-  if (existingReview) {
-    throw new ApiError(409, "You already reviewed this product");
-  }
-
-  const hasPurchased = await reviewRepository.hasDeliveredPurchase(userId, productId);
-
-  if (!hasPurchased) {
-    throw new ApiError(403, "You can review this product after it has been delivered");
-  }
-
-  const review = await reviewRepository.createReview({
-    userId,
-    productId,
-    rating: input.rating,
-    comment: input.comment,
-  });
-
-  return sanitizeReview(review);
-}
-
-async function updateReview(userId, reviewId, input) {
-  const review = await reviewRepository.findById(reviewId);
-
-  if (!review || review.user_id !== userId) {
-    throw new ApiError(404, "Review not found");
-  }
-
-  const updatedReview = await reviewRepository.updateReview(reviewId, input);
-  return sanitizeReview(updatedReview);
-}
-
-async function deleteReview(userId, reviewId) {
-  const review = await reviewRepository.findById(reviewId);
-
-  if (!review || review.user_id !== userId) {
-    throw new ApiError(404, "Review not found");
-  }
-
-  await reviewRepository.deleteReview(reviewId);
-}
-
-async function updateReviewStatus(reviewId, status) {
-  const review = await reviewRepository.updateStatus(reviewId, status);
-
-  if (!review) {
-    throw new ApiError(404, "Review not found");
-  }
-
-  return sanitizeReview(review);
-}
-
-module.exports = {
-  listProductReviews,
-  listAdminReviews,
-  createReview,
-  updateReview,
-  deleteReview,
-  updateReviewStatus,
-};
+async function uploadMedia({reviewId,userId,input}){try{const mime=input.mimeType;const ext={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[mime];if(!ext)throw new ApiError(400,"Upload a JPEG, PNG, or WebP image");if(typeof input.dataBase64!=="string"||input.dataBase64.length>3_000_000)throw new ApiError(400,"Image must be 2 MB or smaller");const raw=Buffer.from(input.dataBase64.replace(/^data:[^,]+,/,""),"base64");if(!raw.length||raw.length>2*1024*1024)throw new ApiError(400,"Image must be 2 MB or smaller");const valid=mime==="image/jpeg"?raw[0]===0xff&&raw[1]===0xd8&&raw[2]===0xff:mime==="image/png"?raw.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):raw.toString("ascii",0,4)==="RIFF"&&raw.toString("ascii",8,12)==="WEBP";if(!valid)throw new ApiError(400,"Image content does not match the declared format");const data=stripImageMetadata(raw,mime);const storageKey=`${randomUUID()}.${ext}`;const dir=path.resolve(env.reviewMediaDir);await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,storageKey),data,{flag:"wx",mode:0o640});try{const row=await repo.addMedia({reviewId,userId,storageKey,mimeType:mime,fileSize:data.length});return{id:row.id,url:`/api/v1/review-media/${row.id}`,mimeType:mime,visibility:row.visibility};}catch(e){await fs.unlink(path.join(dir,storageKey)).catch(()=>{});throw e;}}catch(e){fail(e);}}
+async function media(id,ctx){const row=await repo.mediaAccess(id,ctx);if(!row)throw new ApiError(404,"Review image not found");return{path:path.join(path.resolve(env.reviewMediaDir),row.storage_key),mimeType:row.mime_type,isPublic:row.visibility==="PUBLIC"&&row.review_status==="APPROVED"};}
+async function removeMedia(id,userId){const row=await repo.removeMedia(id,userId);if(!row)throw new ApiError(404,"Review image not found");await fs.unlink(path.join(path.resolve(env.reviewMediaDir),row.storage_key)).catch(()=>{});return{removed:true};}
+async function adminReviews(query){const pg=getPagination(query);const r=await repo.listAdmin({...query,...pg});return{data:r.rows.map(x=>clean(x,{admin:true})),pagination:buildPaginationMeta({page:pg.page,limit:pg.limit,total:r.total}),stats:r.stats};}
+async function adminReview(id){const r=await repo.getReview(id,{admin:true});if(!r)throw new ApiError(404,"Review not found");return clean(r,{admin:true});}
+async function customerReview(id,userId){const r=await repo.getReview(id,{userId});if(!r)throw new ApiError(404,"Review not found");return clean(r,{own:true});}
+async function moderate(input){try{const r=await repo.moderate(input);if(!r)throw new ApiError(404,"Review not found");return clean(r,{admin:true});}catch(e){fail(e);}}
+async function report(input){try{return await repo.report(input);}catch(e){fail(e);}}
+async function reports(query){const pg=getPagination(query);const r=await repo.listReports({...query,...pg});return{data:r.rows,pagination:buildPaginationMeta({page:pg.page,limit:pg.limit,total:r.total})};}
+async function resolveReport(input){const r=await repo.resolveReport(input);if(!r)throw new ApiError(404,"Review report not found");return r;}
+async function settings(){return repo.settings();}
+async function updateSettings(input){return repo.updateSettings(input);}
+module.exports={publicReviews,summary,customerReviews,customerReview,eligibility:(orderId,userId)=>repo.eligibility(orderId,userId),productEligibility:(productId,userId)=>repo.productEligibility(productId,userId),create,edit,withdraw,uploadMedia,media,removeMedia,adminReviews,adminReview,moderate,report,reports,resolveReport,vote:async(id,userId,add)=>{try{return await repo.vote(id,userId,add);}catch(e){fail(e);}},reply:async input=>{try{return await repo.reply(input);}catch(e){fail(e);}},settings,updateSettings:async input=>{try{return await repo.updateSettings(input);}catch(e){fail(e);}},stats:()=>repo.stats(),history:id=>repo.history(id),reconcileSummaries:()=>repo.reconcileSummaries()};

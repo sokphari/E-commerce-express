@@ -1,0 +1,13 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, MapPin, PackageCheck, Truck } from "lucide-react";
+import Notice from "../components/Notice";
+import StatusPill from "../components/StatusPill";
+import Button from "../components/Button";
+import { api } from "../api/client";
+import { formatDateTime } from "../lib/format";
+export default function OrderTrackingPage(){
+  const {id}=useParams();const [tracking,setTracking]=useState(null);const [loadedFor,setLoadedFor]=useState("");const [error,setError]=useState("");const loading=loadedFor!==id;
+  useEffect(()=>{let live=true;api.getOrderTracking(id).then(r=>{if(live){setTracking(r.data);setError("");}}).catch(e=>{if(live){setError(e.message);setTracking(null);}}).finally(()=>{if(live)setLoadedFor(id);});return()=>{live=false;};},[id]);
+  return <section className="simple-page tracking-page"><Link className="back-link" to={`/orders/${id}`}><ArrowLeft size={16}/> Back to order</Link>{error?<Notice tone="error">{error}</Notice>:null}{loading?<div className="cart-card skeleton"/>:tracking?<><header className="tracking-heading"><div><p className="eyebrow">Delivery tracking</p><h1>{tracking.orderNumber}</h1><p className="muted">Shipment {tracking.shipmentNumber}{tracking.trackingNumber?` · ${tracking.trackingNumber}`:""}</p></div><StatusPill status={tracking.status}/></header><div className="tracking-grid"><section className="cart-card"><h2><Truck size={19}/> Delivery progress</h2><ol className="fulfillment-timeline">{(tracking.timeline||[]).map((e,i)=><li key={`${e.at}-${i}`}><span className="fulfillment-timeline-dot"/><div><strong>{String(e.action||e.status).replaceAll("_"," ")}</strong><small>{formatDateTime(e.at)}</small></div></li>)}</ol></section><section className="cart-card"><h2><MapPin size={19}/> Delivery details</h2><dl className="admin-order-definition-list"><dt>Estimated delivery</dt><dd>{formatDateTime(tracking.estimatedDeliveryAt)}</dd><dt>Dispatched</dt><dd>{formatDateTime(tracking.dispatchedAt)}</dd><dt>Delivered</dt><dd>{formatDateTime(tracking.deliveredAt)}</dd><dt>Recipient confirmation</dt><dd>{tracking.proofRecipient||"Pending"}</dd><dt>Confirmation time</dt><dd>{formatDateTime(tracking.proofAt)}</dd>{tracking.codStatus?<><dt>Cash on delivery</dt><dd>{tracking.codStatus}</dd></>:null}</dl><p className="muted">For delivery questions, contact customer support with your order number.</p></section></div></>:<section className="cart-card"><PackageCheck size={24}/><h2>Tracking unavailable</h2><p className="muted">Shipment tracking is not available for this order yet.</p><Button to={`/orders/${id}`} variant="secondary">Return to order</Button></section>}</section>;
+}

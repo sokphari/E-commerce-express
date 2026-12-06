@@ -5,5 +5,5 @@ const tones = {
 };
 
 export default function Notice({ tone = "info", className = "", children }) {
-  return <p className={`my-4 rounded-lg border px-4 py-3 ${tones[tone]} ${className}`.trim()}>{children}</p>;
+  return <p className={`my-4 border px-4 py-3 ${tones[tone === "error" ? "danger" : tone]} ${className}`.trim()}>{children}</p>;
 }

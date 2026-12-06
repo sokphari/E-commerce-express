@@ -35,7 +35,8 @@ async function createVariant(req, res, next) {
   try {
     const variant = await variantService.createVariant(
       req.validated.params.productId,
-      req.validated.body
+      req.validated.body,
+      req.user.id
     );
 
     res.status(201).json({
@@ -48,6 +49,17 @@ async function createVariant(req, res, next) {
   } catch (error) {
     next(error);
   }
+}
+
+async function adjustVariantStock(req, res, next) {
+  try {
+    const idempotencyKey = req.get("Idempotency-Key");
+    if (!idempotencyKey || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
+      const error = new Error("A UUID Idempotency-Key header is required"); error.statusCode = 400; throw error;
+    }
+    const variant = await variantService.adjustVariantStock(req.validated.params.id, { ...req.validated.body, idempotencyKey }, req.user.id);
+    res.status(200).json({ success: true, message: "Inventory adjusted and recorded", data: { variant } });
+  } catch (error) { next(error); }
 }
 
 async function updateVariant(req, res, next) {
@@ -86,6 +98,7 @@ module.exports = {
   listAdminVariants,
   listProductVariants,
   createVariant,
+  adjustVariantStock,
   updateVariant,
   archiveVariant,
 };

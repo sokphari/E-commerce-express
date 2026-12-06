@@ -10,16 +10,23 @@ const movementSelect = `
   im.note,
   im.created_by,
   im.created_at,
+  im.quantity_before,
+  im.quantity_after,
+  im.external_reference,
   v.sku,
   v.color,
   v.storage,
   v.ram,
   p.id AS product_id,
   p.name AS product_name,
-  p.slug AS product_slug
+  p.slug AS product_slug,
+  u.first_name AS actor_first_name,
+  u.last_name AS actor_last_name
 `;
 
-async function listMovements({ productVariantId, type, referenceType, referenceId, limit, offset }) {
+const movementSorts = { newest: "im.created_at DESC", oldest: "im.created_at ASC" };
+
+async function listMovements({ productVariantId, type, referenceType, referenceId, search, createdFrom, createdTo, sort = "newest", limit, offset }) {
   const values = [];
   const conditions = [];
 
@@ -43,6 +50,13 @@ async function listMovements({ productVariantId, type, referenceType, referenceI
     conditions.push(`im.reference_id = $${values.length}`);
   }
 
+  if (search) {
+    values.push(`%${search}%`);
+    conditions.push(`(p.name ILIKE $${values.length} OR v.sku ILIKE $${values.length} OR COALESCE(im.external_reference, '') ILIKE $${values.length} OR COALESCE(im.note, '') ILIKE $${values.length})`);
+  }
+  if (createdFrom) { values.push(createdFrom); conditions.push(`im.created_at >= $${values.length}::date`); }
+  if (createdTo) { values.push(createdTo); conditions.push(`im.created_at < ($${values.length}::date + INTERVAL '1 day')`); }
+
   const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
   values.push(limit);
@@ -56,8 +70,9 @@ async function listMovements({ productVariantId, type, referenceType, referenceI
       FROM inventory_movements im
       JOIN product_variants v ON v.id = im.product_variant_id
       JOIN products p ON p.id = v.product_id
+      LEFT JOIN users u ON u.id = im.created_by
       ${whereClause}
-      ORDER BY im.created_at DESC
+      ORDER BY ${movementSorts[sort] || movementSorts.newest}
       LIMIT ${limitPlaceholder}
       OFFSET ${offsetPlaceholder}
     `,

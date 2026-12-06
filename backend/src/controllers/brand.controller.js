@@ -43,6 +43,13 @@ async function getBrandBySlug(req, res, next) {
   }
 }
 
+async function getAdminBrand(req, res, next) {
+  try {
+    const brand = await brandService.getBrandById(req.validated.params.id);
+    res.status(200).json({ success: true, data: { brand } });
+  } catch (error) { next(error); }
+}
+
 async function createBrand(req, res, next) {
   try {
     const brand = await brandService.createBrand(req.validated.body);
@@ -94,6 +101,7 @@ async function archiveBrand(req, res, next) {
 module.exports = {
   listBrands,
   listAdminBrands,
+  getAdminBrand,
   getBrandBySlug,
   createBrand,
   updateBrand,

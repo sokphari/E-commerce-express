@@ -3068,3 +3068,28 @@ inventory_movements
 ```
 
 Once the ERD is stable, begin migrations and backend implementation.
+
+---
+
+## Roadmap Update — Inventory Phase 1.2 and Core Orders Phase 2.0
+
+- Inventory Phase 1.2 introduces order-linked reservations, checkout/cart locking, idempotent adjustments, reservation expiry, shipment consumption, cancellation release, and a return receipt contract. Its 22-test PostgreSQL suite and frontend build pass. The local reconciliation remains **NOT READY for production** because historical stock movements lack balance snapshots and one old integration fixture has a legacy order mismatch; do not infer or reset quantities.
+- Core Order Management Phase 2.0 extends the existing order module with independent lifecycle and fulfillment statuses, state-checked/idempotent business actions, payment-aware completion, refund obligations, internal notes, historical invoice data, admin list filters/statistics, and print support.
+- The order implementation uses additive migration `010_core_order_management.sql`; existing order status values and order records remain preserved.
+- Production use remains gated on completing the Phase 1.2 physical count and audited stock reconciliation, regardless of the Phase 2.0 software test result.
+
+## Fulfillment & Delivery Phase 2.1
+
+- Added migrations 011–012 for fulfillment work, shipment snapshots/history, driver/provider profiles, assignments, delivery attempts and text proof of delivery, COD collections and settlement batches. No existing business rows were reset.
+- Admin screens cover warehouse picking/packing, shipments, failed deliveries, driver/provider profiles, COD collections and settlements. Customer tracking is scoped to the authenticated order owner.
+- Dispatch coordinates the Phase 2.0 order transition, reservation consumption, inventory movement, fulfillment/shipment state and audit history transactionally. Delivery, failure and retry do not change stock. Only confirmed, inspected warehouse receipt can restore sellable stock or mark units unavailable.
+- Driver profiles remain admin-managed because the existing authorization model has no delivery role. No separate authentication was added. POD is text/code only; photos and signatures need secure media storage.
+- Production use remains gated on resolving the Phase 1.2 historical ledger/physical stock reconciliation. See `backend/docs/fulfillment-phase-2.1-plan.md` for effort, acceptance criteria and risks.
+
+## Returns, Refunds and Warranty Phase 4.0
+
+- Phase 4.0 is planned as a configurable, policy-snapshotted after-sales module. It must use additive migrations and preserve order, inventory, shipment, payment, refund and device history.
+- No universal return period or warranty duration is seeded. Business, finance, warehouse and legal reviewers must configure and approve policy values before use.
+- Returns must enter unavailable/quarantine stock at physical receipt, and only authorized inspection may transfer eligible goods to sellable stock. Existing refund workflows remain the financial source of truth.
+- The existing application only supports ADMIN and CUSTOMER identities. Internal after-sales actions remain administrator-only until a separate authorization plan is approved.
+- The Phase 1.2 physical inventory reconciliation is still an open production gate. See `backend/docs/after-sales-phase-4.0-plan.md` for scope, estimates, acceptance criteria, risks and recovery.

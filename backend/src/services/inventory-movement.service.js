@@ -9,6 +9,10 @@ async function listMovements(query) {
     type: query.type,
     referenceType: query.referenceType,
     referenceId: query.referenceId,
+    search: query.search,
+    createdFrom: query.createdFrom,
+    createdTo: query.createdTo,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });

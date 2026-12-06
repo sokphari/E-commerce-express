@@ -18,6 +18,18 @@
  *     responses:
  *       201: { description: Product created }
  * /api/v1/admin/products/{id}:
+ *   get:
+ *     tags: [Admin Catalog]
+ *     summary: Admin view product, images, specifications, and variants
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200: { description: Product details }
+ *       404: { description: Product not found }
  *   patch:
  *     tags: [Admin Catalog]
  *     summary: Admin update product
@@ -59,6 +71,7 @@ const {
 const router = express.Router();
 
 router.get("/", validate(listProductsSchema), productController.listAdminProducts);
+router.get("/:id", validate(productIdSchema), productController.getAdminProductById);
 router.post("/", validate(createProductSchema), productController.createProduct);
 router.patch("/:id", validate(updateProductSchema), productController.updateProduct);
 router.delete("/:id", validate(productIdSchema), productController.archiveProduct);

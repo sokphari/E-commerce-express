@@ -1,113 +1,32 @@
-const reviewService = require("../services/review.service");
-
-async function listProductReviews(req, res, next) {
-  try {
-    const result = await reviewService.listProductReviews(
-      req.validated.params.productId,
-      req.validated.query
-    );
-
-    res.status(200).json({
-      success: true,
-      data: result.data,
-      pagination: result.pagination,
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function listAdminReviews(req, res, next) {
-  try {
-    const result = await reviewService.listAdminReviews(req.validated.query);
-
-    res.status(200).json({
-      success: true,
-      data: result.data,
-      pagination: result.pagination,
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function createReview(req, res, next) {
-  try {
-    const review = await reviewService.createReview(
-      req.user.id,
-      req.validated.params.productId,
-      req.validated.body
-    );
-
-    res.status(201).json({
-      success: true,
-      message: "Review submitted successfully",
-      data: {
-        review,
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function updateReview(req, res, next) {
-  try {
-    const review = await reviewService.updateReview(
-      req.user.id,
-      req.validated.params.id,
-      req.validated.body
-    );
-
-    res.status(200).json({
-      success: true,
-      message: "Review updated successfully",
-      data: {
-        review,
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function deleteReview(req, res, next) {
-  try {
-    await reviewService.deleteReview(req.user.id, req.validated.params.id);
-
-    res.status(200).json({
-      success: true,
-      message: "Review deleted successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function updateReviewStatus(req, res, next) {
-  try {
-    const review = await reviewService.updateReviewStatus(
-      req.validated.params.id,
-      req.validated.body.status
-    );
-
-    res.status(200).json({
-      success: true,
-      message: "Review status updated successfully",
-      data: {
-        review,
-      },
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-module.exports = {
-  listProductReviews,
-  listAdminReviews,
-  createReview,
-  updateReview,
-  deleteReview,
-  updateReviewStatus,
+const service=require("../services/review.service");
+const endpoint=fn=>async(req,res,next)=>{try{const data=await fn(req);res.status(200).json({success:true,data});}catch(e){next(e);}};
+const customerList=endpoint(req=>service.customerReviews(req.user.id,req.validated.query));
+module.exports={
+ listProductReviews:async(req,res,next)=>{try{const r=await service.publicReviews(req.validated.params.productId,req.validated.query,req.user?.id);res.json({success:true,...r});}catch(e){next(e);}},
+ productSummary:async(req,res,next)=>{try{res.json({success:true,data:await service.summary(req.validated.params.productId)});}catch(e){next(e);}},
+ eligibility:async(req,res,next)=>{try{const data=await service.eligibility(req.validated.params.id,req.user.id);if(!data)return res.status(404).json({success:false,message:"Order not found"});res.json({success:true,data});}catch(e){next(e);}},
+ productEligibility:async(req,res,next)=>{try{res.json({success:true,data:await service.productEligibility(req.validated.params.productId,req.user.id)});}catch(e){next(e);}},
+ customerReviews:async(req,res,next)=>{try{const r=await service.customerReviews(req.user.id,req.validated.query);res.json({success:true,...r});}catch(e){next(e);}},
+ customerDetail:async(req,res,next)=>{try{res.json({success:true,data:await service.customerReview(req.validated.params.id,req.user.id)});}catch(e){next(e);}},
+ create:async(req,res,next)=>{try{const review=await service.create(req.user.id,req.validated.params.productId,req.validated.body);res.status(201).json({success:true,message:review.status==="APPROVED"?"Review published":"Review submitted and pending moderation",data:{review}});}catch(e){next(e);}},
+ edit:async(req,res,next)=>{try{const review=await service.edit(req.user.id,req.validated.params.id,req.validated.body);res.json({success:true,message:review.status==="APPROVED"?"Review updated and published":"Edited review submitted for moderation",data:{review}});}catch(e){next(e);}},
+ withdraw:async(req,res,next)=>{try{const data=await service.withdraw(req.user.id,req.validated.params.id);res.json({success:true,data});}catch(e){next(e);}},
+ vote:async(req,res,next)=>{try{const data=await service.vote(req.validated.params.id,req.user.id,true);res.json({success:true,data});}catch(e){next(e);}},
+ unvote:async(req,res,next)=>{try{const data=await service.vote(req.validated.params.id,req.user.id,false);res.json({success:true,data});}catch(e){next(e);}},
+ report:async(req,res,next)=>{try{const data=await service.report({...req.validated.body,reviewId:req.validated.params.id,userId:req.user.id});res.status(201).json({success:true,data});}catch(e){next(e);}},
+ uploadMedia:async(req,res,next)=>{try{const data=await service.uploadMedia({reviewId:req.validated.params.id,userId:req.user.id,input:req.validated.body});res.status(201).json({success:true,data});}catch(e){next(e);}},
+ getMedia:async(req,res,next)=>{try{const result=await service.media(req.params.id,{userId:req.user?.id,isAdmin:req.user?.role==="ADMIN"});res.type(result.mimeType).set("X-Content-Type-Options","nosniff").set("Cache-Control",result.isPublic?"public, max-age=60":"private, no-store").sendFile(result.path,{dotfiles:"deny"},e=>{if(e&&!res.headersSent)next(e);});}catch(e){next(e);}},
+ removeMedia:async(req,res,next)=>{try{const data=await service.removeMedia(req.validated.params.id,req.user.id);res.json({success:true,data});}catch(e){next(e);}},
+ adminList:async(req,res,next)=>{try{const r=await service.adminReviews(req.validated.query);res.json({success:true,...r});}catch(e){next(e);}},
+ adminStats:endpoint(()=>service.stats()),
+ adminDetail:async(req,res,next)=>{try{res.json({success:true,data:await service.adminReview(req.validated.params.id)});}catch(e){next(e);}},
+ adminHistory:async(req,res,next)=>{try{const review=await service.adminReview(req.validated.params.id);res.json({success:true,data:await service.history(review.id)});}catch(e){next(e);}},
+ moderate:async(req,res,next)=>{try{const action=req.params.action;const row=await service.moderate({id:req.validated.params.id,actorId:req.user.id,action,reason:req.validated.body.reason});res.json({success:true,data:row});}catch(e){next(e);}},
+ legacyStatus:async(req,res,next)=>{try{const status=req.validated.body.status;const action={APPROVED:"approve",REJECTED:"reject"}[status];if(!action)return res.status(409).json({success:false,message:"Returning a review to pending is not permitted"});const row=await service.moderate({id:req.validated.params.id,actorId:req.user.id,action,reason:req.validated.body.reason});res.json({success:true,data:{review:row}});}catch(e){next(e);}},
+ adminReply:async(req,res,next)=>{try{const data=await service.reply({reviewId:req.validated.params.id,actorId:req.user.id,reply:req.validated.body.reply});res.json({success:true,data});}catch(e){next(e);}},
+ reports:async(req,res,next)=>{try{const r=await service.reports(req.validated.query);res.json({success:true,...r});}catch(e){next(e);}},
+ resolveReport:async(req,res,next)=>{try{const data=await service.resolveReport({id:req.validated.params.id,actorId:req.user.id,status:req.validated.body.status,reason:req.validated.body.reason});res.json({success:true,data});}catch(e){next(e);}},
+ settings:async(req,res,next)=>{try{res.json({success:true,data:await service.settings()});}catch(e){next(e);}},
+ updateSettings:async(req,res,next)=>{try{res.json({success:true,data:await service.updateSettings({actorId:req.user.id,values:req.validated.body})});}catch(e){next(e);}},
+ reconcile:async(req,res,next)=>{try{const data=await service.reconcileSummaries();res.json({success:true,data:{rebuilt:data}});}catch(e){next(e);}},
 };

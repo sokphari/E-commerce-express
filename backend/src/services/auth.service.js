@@ -65,7 +65,7 @@ async function login(input) {
     throw new ApiError(401, "Invalid email or password");
   }
 
-  if (user.status !== "ACTIVE") {
+  if (user.status !== "ACTIVE" || user.deleted_at) {
     throw new ApiError(403, "User account is not active");
   }
 
@@ -105,7 +105,7 @@ async function refresh(refreshToken) {
 
   const user = await userRepository.findById(payload.sub);
 
-  if (!user || user.status !== "ACTIVE") {
+  if (!user || user.status !== "ACTIVE" || user.deleted_at) {
     throw new ApiError(401, "Invalid refresh token");
   }
 

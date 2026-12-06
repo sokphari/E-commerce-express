@@ -10,7 +10,12 @@ function sanitizeProductVariant(variant) {
     ram: variant.ram,
     price: variant.price,
     salePrice: variant.sale_price,
+    salePriceExpiresAt: variant.sale_price_expires_at,
+    effectivePrice: variant.effective_price ?? variant.price,
     stockQuantity: variant.stock_quantity,
+    reservedQuantity: Number(variant.reserved_quantity || 0),
+    availableQuantity: Number(variant.available_quantity ?? (Number(variant.stock_quantity) - Number(variant.unavailable_quantity || 0) - Number(variant.reserved_quantity || 0))),
+    unavailableQuantity: Number(variant.unavailable_quantity || 0),
     lowStockThreshold: variant.low_stock_threshold,
     status: variant.status,
     barcode: variant.barcode,
@@ -18,6 +23,10 @@ function sanitizeProductVariant(variant) {
     condition: variant.condition,
     createdAt: variant.created_at,
     updatedAt: variant.updated_at,
+    imageUrl: variant.image_url,
+    productName: variant.product_name,
+    brandName: variant.brand_name,
+    categoryName: variant.category_name,
     product: variant.product_name
       ? {
           id: variant.product_id,

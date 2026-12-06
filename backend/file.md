@@ -1430,20 +1430,162 @@ Open Swagger docs:
 http://localhost:5000/api-docs
 ```
 
-## Recommended Next Task
+## Admin Business Operations Phase
 
-Next recommended task:
+### Scope and exclusions
 
-```text
-Frontend admin product and variant management screens
-```
+Build standalone admin pages for Inventory, Orders, Payments, Reviews, and Reports using existing JWT/RBAC, database entities, APIs, and shared admin UI. The work includes audited inventory operations, validated order/payment transitions, review moderation history, and database-backed reports. Real payment gateway integration, reserved-stock support, product cost accounting/profit, and an Excel/PDF engine remain excluded because the current project has no provider integration, reservation model, reliable cost fields, or export dependency.
 
-Reason:
+### Schedule and resources
 
-Frontend admin dashboard foundation is complete. The next useful task is to let admin users create, update, and archive products and variants from the frontend instead of using Postman or Swagger.
+Estimated schedule: 8–12 engineering days for one full-stack engineer, including schema review, implementation, QA, and documentation. No paid infrastructure or new application dependency is required. Existing Postgres/Redis, backend, frontend, and Jest/oxlint/Vite toolchain are reused. Actual completion may shift with migration review and local database availability.
 
-Recommended build order:
+Suggested phases and dependencies:
 
-1. Frontend admin product and variant management screens
-2. Frontend admin order/payment status actions
-3. Frontend UI polish and responsive pass
+1. Inventory pages, audited adjustments and movement list (depends on migration 007).
+2. Order search/details, safe status transitions, fulfillment data and history.
+3. Payment search/details, manual verification rules and audit trail.
+4. Review filters, moderation reasons and history.
+5. Sales/inventory/payment/customer aggregations, charts and CSV output.
+
+### Acceptance criteria
+
+- All lists use real backend data, server-side pagination and validated filters; API errors are shown as errors rather than empty data.
+- Admin endpoints remain behind JWT and ADMIN RBAC.
+- Every manual stock change stores before/after, movement kind, quantity, admin, reason/reference and time in one transaction; negative stock is rejected.
+- Order and payment state transitions are validated and written to audit history. Repeated cancellation cannot restore stock twice.
+- Public reviews continue to show approved content only; administrator moderation records a reason and actor without changing the customer's text/rating.
+- Report monetary figures come from PostgreSQL numeric aggregates and include written definitions; no revenue-derived profit metric is presented.
+- Admin surfaces remain responsive, support existing themes and use square corners.
+- Existing and new backend tests, frontend lint, and production build pass in an environment with Postgres and writable build caches.
+
+### Key risks and dependencies
+
+- Migration files 004–008 must be applied in order against the project database before using screens that depend on their columns/tables/enums. Migration 007 adds audit and fulfillment columns; 008 adds review moderation history.
+- Inventory checkout currently deducts stock immediately rather than reserving it. Existing row locks and conditional updates protect against overselling; reserved quantity is not exposed.
+- The current payment table represents one status per payment and has no partial refund ledger. Refund action is therefore full-payment only; true gateway reconciliation is a later phase.
+- Existing order state history is backfilled with migration 007. Cancellation is transactional and only eligible nonterminal orders restore stock.
+- Reports depend on current status records; historical status changes before migration 007 cannot be reconstructed.
+- Automated integration tests require local PostgreSQL. Vite build writes a cache under node_modules, which may require a writable execution context.
+
+### Implementation progress (2026-12-06)
+
+- Inventory: created dedicated overview, movement history and audited adjustment screens. Added stock status/search/sort query support and physical-stock summary. Stock movement stores before/after, admin and external reference. Existing variant detail adjustment form now sends required reference data. Reservations and valuation are clearly unavailable.
+- Orders: added independent list/detail routes, search/filter/sort inputs, transition history, fulfillment fields and internal notes. Cancellation now locks and checks the prior status before returning inventory, preventing duplicate restores. Checkout movements record before/after values.
+- Payments: added list/detail screens and transactional status audit. New checkout payment records now remain PENDING until collection is verified. PAID before gateway integration is restricted to verified cash-on-delivery; refund is full amount only and requires reason.
+- Reviews: added moderation reason history table and reason-required moderation endpoint. Admin review query supports search/rating/date/sort and includes product image and verified-purchase metadata.
+- Reports: added SQL aggregation endpoint and dedicated report subroutes for sales, inventory, payments and customer views, plus real-data sales trend and CSV export. Gross sales, delivered sales, payment collected/refunds and limitations are defined in the response/UI.
+- Validation so far: backend JavaScript syntax checks pass; frontend oxlint completes with existing and new React hook warnings. A production build was attempted but Vite could not write its temporary cache in the restricted checkout. Jest ran but PostgreSQL access was blocked (`EPERM`), so integration behavior still requires verification.
+
+### Historical follow-up notes before Inventory Phase 1.2 (superseded)
+
+- Complete API parameter coverage (including payment/review date/search controls in all screens), order status count cards and report export coverage for each report type.
+- Update Swagger detail for added search/filter fields, required payment/review audit reasons, fulfillment and report endpoints.
+- Add focused automated tests for inventory idempotency/concurrency, status state machines, refunds, review history and report calculations.
+- Apply migrations 007 and 008 with `npm run migrate` after review, then run full Jest, lint, frontend build and manual browser QA.
+- Resolve warnings in newly added screens and review generated production pages at desktop/mobile sizes.
+
+### Inventory Management Phase 1.2 (2026-12-06)
+
+- Added additive migration 009. Existing orders retain the `LEGACY_DEDUCTED` mode; new orders default to `RESERVED`. No business rows are deleted or backfilled into fake reservations.
+- Added `inventory_reservations`; active reservation rows are the sole source of reserved quantity. On-hand remains `product_variants.stock_quantity`; unavailable units are stored separately; available is derived as on-hand minus active reservations minus unavailable.
+- Checkout now reserves inventory atomically without decreasing on-hand. It locks the cart, locks variant rows in ascending order, then reads reservation totals in a new statement snapshot to prevent overselling across carts.
+- Cart add, quantity update, removal and clearing now lock the cart row before reload/validation/mutation. There is no guest-cart merge endpoint in the current architecture.
+- Order confirmation and processing leave stock untouched. Shipping consumes active reservations and writes one `SALE` movement. Delivery does not deduct again. Cancellation releases reservation-mode stock and preserves the existing restore behavior for legacy deducted orders.
+- Added expiry processing for unpaid pending non-COD orders. COD reservations are excluded. Payment status transitions and expiry acquire the order lock before the payment lock.
+- Manual stock adjustments require a UUID `Idempotency-Key`; fingerprint and original result are stored transactionally in PostgreSQL. Duplicate requests replay the stored result, conflicting payloads return 409.
+- Added an order-linked inspected-return service contract. Sellable returns become available; non-eligible/damaged receipts increase on-hand and unavailable quantities, preventing them from becoming sellable. Quantity and operation replay checks prevent duplicate restocking.
+- Admin inventory now displays on-hand, reserved, available and unavailable quantities and has a reservation history view linked to order details. Square-corner styling and responsive table layout reuse the current admin system.
+- Added a read-only `npm run inventory:reconcile` report. Physical stock that cannot be proven from complete movement history still requires manual count; the script does not mutate balances.
+- Backend integration suite: 2 suites, 22 tests passed against the configured PostgreSQL test database. Coverage includes checkout/cart races, last-unit contention, expiry/COD policy, shipment/cancellation contention, idempotency, legacy cancellation and returns.
+- Frontend production build passed. `npm run lint` exits successfully with existing React warnings in data-loading effects and unrelated admin/storefront pages; browser visual QA was not available and remains unverified.
+- Read-only reconciliation completed. It flagged 27 of 27 local variants for manual review because historical movement rows have null before/after balances, plus one legacy order movement mismatch. The mismatching order references an old `jest_...` integration-test fixture, while other incomplete movement rows prevent proving stock balances from the ledger alone. No balances were changed; perform a physical count and audited correction before production rollout.
+- Final decision: NOT READY for Core Order Management rollout until physical counts/manual corrections resolve the ledger review items and the legacy test fixture is removed through an explicitly reviewed cleanup.
+
+Next phase after this work is validated: real media upload/storage, then a separately scoped payment provider integration.
+
+### Core Order Management Phase 2.0 (2026-12-06)
+
+- Added an additive migration that introduces separate canonical order lifecycle and fulfillment states while preserving the legacy `order_status` for existing API consumers. Historical SHIPPED/DELIVERED records are mapped to PROCESSING lifecycle with their fulfillment stage retained.
+- Added action-specific order state transitions for confirmation, processing, packing/unpacking, shipping, delivery, delivery failure/retry, warehouse-return tracking, completion and cancellation. The backend locks the order, validates payment/reservation rules and performs inventory changes, history writes and persistent action-idempotency in one transaction.
+- COD orders may proceed unpaid, but completion requires a recorded paid status. Non-COD orders cannot enter processing until their trusted payment record is PAID. Refund cancellation creates a pending obligation without pretending to execute a refund.
+- Added private administrator note history, order/payment timeline details, refund obligations, real order summary counts, enhanced server filters and historical line image snapshots. Customer order serialization does not expose private notes.
+- Added an invoice data API and responsive printer-friendly admin page. It distinguishes due invoices, paid receipts and pending-refund cancellations and uses the configured Asia/Phnom_Penh default timezone.
+- Updated order admin list/detail pages with independent states, context-sensitive actions, retry-safe idempotency keys, notes, shipment references, totals and print access.
+- Phase 2.0 validation: PostgreSQL/Jest suite passes 25 tests across 3 suites. Frontend `npm run lint` exits 0 with React hook and JSX-key warnings (including existing warnings elsewhere in the admin/storefront); Vite production build passes (1,951 modules). The order-detail loading state is derived from the requested order ID to avoid a synchronous loading-state update. Browser visual QA was not available and remains unverified.
+- Test reliability follow-up: the last-unit contention integration test now clears the losing customer's cart after checking oversell prevention. Without this, the unavailable SKU remained in the cart and caused unrelated later checkout fixtures to fail. No production inventory rows or stock balances were changed by this test fix.
+- Phase 1.2 reconciliation remains NOT READY for production until physical stock is counted and historical evidence gaps are handled through audited corrections.
+
+### Fulfillment & Delivery Phase 2.1 (2026-12-06)
+
+- Added migrations 011–012 for fulfillment/picking work, shipment snapshots and status history, delivery profiles and assignment history, delivery attempts and text proof, COD collection and settlement batches. Migrations were applied without resetting the database.
+- Added transactional warehouse picking/inspection/packing, complete shipment creation, assignment/reassignment, dispatch, delivery, failed attempt/retry, warehouse receipt, COD collection and settlement APIs. Dispatch uses the shared order transition and reservation service. Returns use the existing inspected inventory-return implementation.
+- Added responsive admin pages for warehouse queues, shipments, delivery profiles, COD collections and settlements, plus owner-scoped customer delivery tracking. Driver login remains unavailable because the existing RBAC supports ADMIN/CUSTOMER only. POD supports text/code but not photo/signature uploads.
+- Validation: Jest passes 26 tests across 3 suites; frontend lint exits 0 with existing React hook/JSX-key warnings; production build passes with a large-chunk advisory. Browser visual QA was unavailable. The Phase 1.2 historical ledger and physical-count gate remains open for production use.
+
+### Payment Management Phase 3.0 (2026-12-06)
+
+- Added migrations 013–015 additively for payment attempts/events, verification records, refund obligations and audit history, reconciliation sessions/items, payment-method readiness, and refund linkage to order cancellation obligations. Existing payment/order records are retained; BANK_TRANSFER remains unavailable until configured with real finance instructions.
+- Added payment transaction search/filter/sort/pagination, currency-scoped SQL statistics, daily/monthly trends, attempt outcomes, method summaries, CSV export, transaction detail/timeline, and printable verified receipts. Customer payment history, transfer-reference submission, and receipts require customer authentication and ownership checks.
+- Added manual bank-transfer verification with exact amount/currency/order/reservation validation, administrator audit events, idempotency, and external-reference uniqueness. Checkout persists precise decimal strings rather than JS floating-point totals. Existing COD collection remains the only customer-payment record for COD; settlements link to that fulfillment record.
+- Added refund obligations with reserved-balance checks, request/approval, manual execution, confirmation only after an actual external reference, failed transfer/retry, rejection/reopen, and prevention of duplicate obligations for cancellation-linked refunds. Retries use the same refund row and preserve every transition in audit history.
+- Added manual reconciliation with internal payment/refund matching, currency and status validation, idempotent statement rows, discrepancy resolution and guarded completion. Added configurable supported payment instructions and payment-management routes in the admin sidebar.
+- Updated payment API/OpenAPI and backend usage documentation. The planning document records scope, schedule, cost formula, acceptance criteria, dependencies, risks and recovery approach.
+- Migrations 014–015 were applied to the configured local database after migration 013. Automatic review rejected dropping the refund-obligation unique link; the application retains that integrity constraint and returns a controlled conflict when a linked refund already exists.
+- Validation: backend integration tests pass (26 tests across 3 suites); frontend oxlint exits 0 with React hook warnings, including existing patterns in the payment admin pages; Vite production build succeeds with a 589 KB main-chunk advisory. JavaScript syntax checks pass. No browser visual QA or TypeScript typecheck was available.
+- Remaining release gate: the prior Phase 1.2 inventory reconciliation still requires physical count/manual review (28 of 29 variants flagged and one legacy movement mismatch). Finance must also approve bank instructions, refund approval policy and operating procedures before real financial operation. No live payment gateway is included.
+
+### Static KHQR Phase 3.1 (2026-12-06)
+
+- Added additive migrations 016–017 for an inactive-by-default `KHQR_STATIC` method, payment destination snapshots, configurable submission/verification windows, verified received amounts, partial/overpayment/late-payment states, submitted transaction time and private receipt metadata, persistent checkout idempotency, and merchant-scoped transfer-reference uniqueness.
+- Added a built-in media validator/storage service for PNG, JPEG and WEBP. It checks signatures, image structure/dimensions and size; merchant QR files are publicly readable only while the method is active, while receipt evidence remains private and owner/admin authorized. Docker Compose mounts a persistent named media volume.
+- Added audited admin KHQR setup, image upload/preview/replacement and activation controls. Activation requires merchant, provider, QR image, customer instructions, and USD currency. Existing payment attempts snapshot their original destination and deadlines.
+- Added KHQR checkout selection and stable browser idempotency keys, a customer scan/instructions/status page, copy/save QR actions, reference and amount submission, optional private receipt upload, and owner-scoped evidence/status/verified-receipt access.
+- Extended the existing manual verification queue to require actual amount/currency, recipient confirmation, reference confirmation, reviewer note, and idempotency. Actual bank-received amounts are stored on attempts; partial payments keep the balance due, overpayments create a pending excess-refund obligation, and verified late payments create a refund/resolution obligation without restoring reservations or reopening cancelled orders.
+- Added split-payment, duplicate-checkout, RBAC, image-validation, evidence-ownership and no-stock-deduction coverage. The original merchant QR is now served through an owner-scoped payment endpoint from the attempt snapshot, so deactivating KHQR does not break existing checkouts; another customer cannot access that image.
+- Validation: full backend suite passes (4 suites, 30 tests); frontend `npm run lint` exits 0 with existing React hook warnings; frontend production build passes (1,958 modules) with a 610 KB main-chunk advisory; backend JavaScript syntax checks pass. Browser visual QA was unavailable.
+- No live bank gateway, dynamic QR generation, automated bank confirmation, webhook, or automated refund is included. See `docs/payment-management-phase-3.1-plan.md` for estimates, acceptance criteria and recovery notes.
+
+### Returns, Refunds & Warranty Phase 4.0 (2026-12-06)
+
+- Added additive migrations 018–019 for checkout-time return/warranty policy snapshots, policy tables, return cases/items/status history, receipt quarantine/inspection records, replacement records, warranty records/claims/repair logs, after-sales idempotency, refund-to-return linkage fields, and a one-open-claim constraint. Migrations were applied to the configured local database without reset.
+- Implemented owner-checked return eligibility/creation/cancellation; admin review, approval/rejection, warehouse receipt, inspection, status history and policy management. Returned units enter unavailable inventory on receipt; inspection releases only verified sealed/sellable items to available inventory.
+- Implemented warranty policy setup and records issued atomically during delivery from the order-item policy snapshot. Added owner-scoped warranty listing and claim creation, duplicate-open-claim protection, admin intake/approval/diagnosis/repair/quality workflow, and customer confirmation of repaired-device receipt. Customer warranty routes no longer intercept admin routes; the integration suite caught and verified this routing correction.
+- Added responsive customer warranty and admin after-sales pages, policy controls, sidebar entries and API client methods. Added basic customer/admin after-sales OpenAPI definitions.
+- Validation: migration 019 applied; backend Jest passes 4 suites and 32 tests, including return quarantine/release and warranty ownership/idempotency/full claim lifecycle. Backend JS syntax checks pass. Frontend oxlint exits 0 with existing React hook/set-state warnings on several pre-existing screens; Vite production build succeeds, with the existing large-main-chunk advisory. Browser visual QA was unavailable.
+- Linked eligible, received and inspected return items to the existing Phase 3.0 manual refund flow. Full refunds must match inspected returned value; partial refunds are bounded by that value. Return cases complete only after finance confirms the real manual transfer, and each return item can have only one linked refund.
+- Added customer claim detail/history and customer confirmation after the repaired device is physically returned.
+- Phase status: PARTIAL / NOT READY for Phase 5.0 or production after-sales use. Replacement-order fulfillment is not implemented; secure after-sales evidence upload and warranty coverage analytics remain unavailable; operational policy values require business/finance/legal approval. Existing Phase 1.2 physical stock reconciliation is still a production blocker. No policy defaults were seeded.
+- Scope and effort estimate, acceptance criteria, dependencies, risks and migration recovery are documented in `docs/after-sales-phase-4.0-plan.md`. No real payment gateway, manufacturer integration or repair-provider integration is included; Phase 5.0 progress is recorded below.
+
+### Review Management Phase 5.0 (2026-12-06)
+
+- Added migration `020_review_management.sql` and applied it to the configured local PostgreSQL database. Historical reviews are retained and are not marked verified unless attached to an eligible delivered order item.
+- Review submission validates customer ownership, product/order-item match, delivery of the original order, replacement exclusion and configurable eligibility period. A PostgreSQL uniqueness constraint enforces one review per order item. Edits preserve revisions; pending edits retain the previously published revision/rating until approval. Withdrawal, moderation, votes, reports and settings changes are audited.
+- Added transactional product rating summaries and reconciliation, public rating/distribution APIs, customer review history, admin overview/list/detail/moderation/report/settings endpoints, ProductCard rating display, and customer/admin review pages.
+- Review images use isolated persistent storage, JPEG/PNG/WebP signature checks, a 2 MB limit, supported metadata removal and owner/admin access for private files. Upload defaults off and submitted images remain private pending moderation. Docker Compose has a dedicated review-media volume.
+- Validation: migration applied; backend tests pass (4 suites, 32 tests); frontend lint exits 0 with warnings; production build passes. Browser visual QA and TypeScript checks are unavailable/not configured.
+- Remaining gaps: image previews are not fully surfaced in customer/admin detail pages; admin list UI lacks brand/category/product/date-range controls supported by the backend API; rejected-review editing is accepted by backend but disabled in one customer UI control; no notification-delivery infrastructure exists; analytics do not yet cover all planned Phase 6 metrics. Review-media backup/retention and final moderation policy need business/deployment approval. Phase status: NOT READY for production/Phase 6 rollout.
+- See `docs/review-management-phase-5.0-plan.md` for scope, effort, acceptance criteria, rollback, dependencies and risks.
+
+### Smart Product Discovery & Budget Recommendations Phase 6.0 (2026-12-06)
+
+- Added migration `021_variant_sale_expiry.sql` with a nullable sale expiry and catalog indexes; applied it to the configured local PostgreSQL database. Existing unexpired/null-expiry sale prices were preserved.
+- Added exact-decimal query validation for budget and public price filters, active/available budget recommendation endpoint, deterministic ranking, effective sale prices, reservation-aware stock checks, and combined same-variant filter constraints. Budget results include original/effective price, remaining budget, available quantity, labels and pagination.
+- Applied effective sale expiry consistently to product/variant reads, catalog filters, cart totals and checkout price snapshots. Cart arithmetic now sums integer minor units. Admin variant management can set or clear the sale expiry.
+- Added `/products` discovery page with URL-backed search/category/brand/attribute/price/rating/discount/availability/sort filters, presets, range controls, chips, reset, pagination, loading/error/empty states and mobile filter drawer. Added homepage budget entry with optional category/brand and a detail-page Budget Assistant with shortage/remaining calculations and active in-stock alternatives.
+- Documented endpoint and variant expiry in OpenAPI. Added unit and integration coverage for exact budget boundaries, decimals/invalid ranges, combined same-variant filters, available stock, expired discounts and cent-exact cart arithmetic.
+- Validation: 6 backend suites / 41 tests pass; frontend lint exits 0 with React hook and JSX-key warnings; production build succeeds with Vite's advisory large main chunk warning; changed backend modules pass `node -c`. Browser visual QA and frontend component tests remain unverified because there is no frontend test runner configured.
+- Phase status: IMPLEMENTED; automated checks pass. Complete manual desktop/tablet/mobile visual QA before calling the storefront release-ready. Do not infer promotion expiry beyond the configured per-variant timestamp or alter checkout revalidation.
+- Scope, effort, criteria, dependencies and rollback are recorded in `docs/smart-product-discovery-phase-6.0-plan.md`. Phase 6.1 has not started.
+
+
+## Phase 6.1 — Advanced Product Comparison Management
+
+Status: Implemented. Plan, acceptance criteria, functional requirements, and risk register are documented in `docs/phase-6.1-product-comparison-*`. No Phase 6.2 work is included.
+
+- Added migration `022_category_comparison_attributes.sql` and applied it to the configured local PostgreSQL database. Category comparison attributes support inherited category metadata, units, groups, ordering, and directional ranking.
+- Added public `POST /api/v1/products/compare` using one batched repository query for live product/variant prices, reservation-aware availability, images, ratings, specs, and warranty. Products outside the same category root are rejected; stale products/variants are returned as unavailable. Admin-only category comparison-attribute CRUD uses existing JWT/RBAC.
+- Added ID-only local comparison persistence, maximum-four validation, compatible product checks, comparison tray, replacement/removal/clear, URL sharing, and current variant selection. Comparison page includes live price/stock, budget status, discounts, difference filtering, configured best-value hints, dynamic specification rows, cart/wishlist actions, and loading/error/unavailable states.
+- Added category attribute management UI and OpenAPI documentation. Updated backend README with endpoint details.
+- Validation: backend Jest 7 suites / 46 tests pass; frontend comparison unit tests, lint and Vite production build pass; changed backend JavaScript syntax checks and `git diff --check` pass. Lint has warnings and the frontend bundle exceeds Vite’s 500 kB advisory. Browser visual QA remains to be completed.

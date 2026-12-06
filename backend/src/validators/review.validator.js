@@ -1,79 +1,20 @@
-const { z } = require("zod");
-
-const reviewStatusSchema = z.enum(["PENDING", "APPROVED", "REJECTED"]);
-
-const productReviewsSchema = z.object({
-  body: z.object({}).optional(),
-  params: z.object({
-    productId: z.string().uuid(),
-  }),
-  query: z.object({
-    page: z.coerce.number().int().positive().optional(),
-    limit: z.coerce.number().int().positive().max(100).optional(),
-  }),
-});
-
-const createReviewSchema = z.object({
-  body: z.object({
-    rating: z.coerce.number().int().min(1).max(5),
-    comment: z.string().trim().max(2000).optional(),
-  }),
-  params: z.object({
-    productId: z.string().uuid(),
-  }),
-  query: z.object({}).optional(),
-});
-
-const updateReviewSchema = z.object({
-  body: z
-    .object({
-      rating: z.coerce.number().int().min(1).max(5).optional(),
-      comment: z.string().trim().max(2000).optional(),
-    })
-    .refine((value) => Object.keys(value).length > 0, {
-      message: "At least one field is required",
-    }),
-  params: z.object({
-    id: z.string().uuid(),
-  }),
-  query: z.object({}).optional(),
-});
-
-const reviewIdSchema = z.object({
-  body: z.object({}).optional(),
-  params: z.object({
-    id: z.string().uuid(),
-  }),
-  query: z.object({}).optional(),
-});
-
-const listAdminReviewsSchema = z.object({
-  body: z.object({}).optional(),
-  params: z.object({}).optional(),
-  query: z.object({
-    productId: z.string().uuid().optional(),
-    userId: z.string().uuid().optional(),
-    status: reviewStatusSchema.optional(),
-    page: z.coerce.number().int().positive().optional(),
-    limit: z.coerce.number().int().positive().max(100).optional(),
-  }),
-});
-
-const updateReviewStatusSchema = z.object({
-  body: z.object({
-    status: reviewStatusSchema,
-  }),
-  params: z.object({
-    id: z.string().uuid(),
-  }),
-  query: z.object({}).optional(),
-});
-
-module.exports = {
-  productReviewsSchema,
-  createReviewSchema,
-  updateReviewSchema,
-  reviewIdSchema,
-  listAdminReviewsSchema,
-  updateReviewStatusSchema,
-};
+const {z}=require("zod");
+const uuid=z.string().uuid();
+const empty=z.object({}).optional();
+const base=(body,params=empty,query=empty)=>z.object({body,params,query});
+const productReviewsSchema=base(z.object({}).optional(),z.object({productId:uuid}),z.object({page:z.coerce.number().int().positive().optional(),limit:z.coerce.number().int().positive().max(100).optional(),sort:z.enum(["newest","oldest","highest","lowest","helpful"]).optional(),rating:z.coerce.number().int().min(1).max(5).optional(),variantId:uuid.optional(),withImages:z.enum(["true","false"]).transform(v=>v==="true").optional()}));
+const createReviewSchema=base(z.object({orderItemId:uuid,rating:z.coerce.number().int().min(1).max(5),title:z.string().trim().max(120).optional(),comment:z.string().trim().min(3).max(2000)}),z.object({productId:uuid}));
+const updateReviewSchema=base(z.object({rating:z.coerce.number().int().min(1).max(5).optional(),title:z.string().trim().max(120).nullable().optional(),comment:z.string().trim().min(3).max(2000).optional()}).refine(x=>Object.keys(x).length>0),z.object({id:uuid}));
+const reviewIdSchema=base(z.object({}).optional(),z.object({id:uuid}));
+const orderEligibilitySchema=base(z.object({}).optional(),z.object({id:uuid}));
+const productEligibilitySchema=base(z.object({}).optional(),z.object({productId:uuid}));
+const adminReviewListSchema=base(z.object({}).optional(),z.object({}).optional(),z.object({productId:uuid.optional(),brandId:uuid.optional(),categoryId:uuid.optional(),status:z.enum(["PENDING","APPROVED","REJECTED","HIDDEN","WITHDRAWN"]).optional(),rating:z.coerce.number().int().min(1).max(5).optional(),verified:z.enum(["true","false"]).transform(v=>v==="true").optional(),search:z.string().trim().max(120).optional(),createdFrom:z.string().date().optional(),createdTo:z.string().date().optional(),sort:z.enum(["newest","oldest","highest","lowest","helpful","rating_high","rating_low"]).optional(),page:z.coerce.number().int().positive().optional(),limit:z.coerce.number().int().positive().max(100).optional()}));
+const moderateSchema=base(z.object({reason:z.string().trim().min(3).max(500)}),z.object({id:uuid}));
+const statusSchema=base(z.object({status:z.enum(["PENDING","APPROVED","REJECTED"]),reason:z.string().trim().min(3).max(500)}),z.object({id:uuid}));
+const reportSchema=base(z.object({reasonCode:z.enum(["SPAM","ABUSE","HARASSMENT","INAPPROPRIATE_IMAGE","PERSONAL_INFORMATION","MISLEADING","ADVERTISEMENT","OTHER"]),explanation:z.string().trim().max(1000).optional()}),z.object({id:uuid}));
+const replySchema=base(z.object({reply:z.string().trim().min(1).max(2000)}),z.object({id:uuid}));
+const reportListSchema=base(z.object({}).optional(),z.object({}).optional(),z.object({status:z.enum(["OPEN","UNDER_REVIEW","RESOLVED","DISMISSED"]).optional(),page:z.coerce.number().int().positive().optional(),limit:z.coerce.number().int().positive().max(100).optional()}));
+const resolveReportSchema=base(z.object({status:z.enum(["UNDER_REVIEW","RESOLVED","DISMISSED"]),reason:z.string().trim().min(3).max(500)}),z.object({id:uuid}));
+const settingsSchema=base(z.object({submissionsEnabled:z.boolean().optional(),verifiedPurchaseRequired:z.boolean().optional(),manualModerationRequired:z.boolean().optional(),allowEditing:z.boolean().optional(),eligibilityDays:z.number().int().positive().nullable().optional(),maxTitleLength:z.number().int().min(1).max(120).optional(),maxCommentLength:z.number().int().min(20).max(2000).optional(),imageUploadsEnabled:z.boolean().optional(),maxImages:z.number().int().min(0).max(10).optional(),helpfulVotingEnabled:z.boolean().optional(),reportingEnabled:z.boolean().optional(),adminRepliesEnabled:z.boolean().optional()}).refine(x=>Object.keys(x).length>0));
+const mediaSchema=base(z.object({mimeType:z.enum(["image/jpeg","image/png","image/webp"]),dataBase64:z.string().min(32).max(3_000_000)}),z.object({id:uuid}));
+module.exports={productReviewsSchema,createReviewSchema,updateReviewSchema,reviewIdSchema,orderEligibilitySchema,productEligibilitySchema,adminReviewListSchema,moderateSchema,statusSchema,reportSchema,replySchema,reportListSchema,resolveReportSchema,settingsSchema,mediaSchema};

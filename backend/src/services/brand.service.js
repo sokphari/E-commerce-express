@@ -17,6 +17,7 @@ async function listBrands(query) {
   const { rows, total } = await brandRepository.listBrands({
     search: query.search,
     status: query.status || "ACTIVE",
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -36,6 +37,7 @@ async function listAdminBrands(query) {
   const { rows, total } = await brandRepository.listBrands({
     search: query.search,
     status: query.status,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -57,6 +59,12 @@ async function getBrandBySlug(slug) {
     throw new ApiError(404, "Brand not found");
   }
 
+  return sanitizeBrand(brand);
+}
+
+async function getBrandById(id) {
+  const brand = await brandRepository.findById(id);
+  if (!brand) throw new ApiError(404, "Brand not found");
   return sanitizeBrand(brand);
 }
 
@@ -104,6 +112,7 @@ module.exports = {
   listBrands,
   listAdminBrands,
   getBrandBySlug,
+  getBrandById,
   createBrand,
   updateBrand,
   archiveBrand,

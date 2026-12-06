@@ -37,6 +37,9 @@ services:
         condition: service_healthy
     ports:
       - "5000:5000"
+    volumes:
+      - payment_media:/app/storage/payment-media
+      - review_media:/app/storage/review-media
     environment:
       NODE_ENV: development
       PORT: 5000
@@ -50,6 +53,7 @@ services:
       JWT_ACCESS_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 7d
       CLIENT_URL: http://localhost:5173
+      REVIEW_MEDIA_DIR: /app/storage/review-media
       REDIS_URL: redis://redis:6379
       ADMIN_FIRST_NAME: PhoneHub
       ADMIN_LAST_NAME: Admin
@@ -59,3 +63,5 @@ services:
 
 volumes:
   postgres_data:
+  payment_media:
+  review_media:

@@ -1,7 +1,8 @@
 const { z } = require("zod");
 
-const statusSchema = z.enum(["ACTIVE", "INACTIVE"]);
+const statusSchema = z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]);
 const parentIdSchema = z.union([z.string().uuid(), z.literal("root")]);
+const sortSchema = z.enum(["newest", "oldest", "name_asc", "name_desc", "products_desc"]);
 
 const listCategoriesSchema = z.object({
   body: z.object({}).optional(),
@@ -10,6 +11,7 @@ const listCategoriesSchema = z.object({
     search: z.string().trim().max(100).optional(),
     status: statusSchema.optional(),
     parentId: parentIdSchema.optional(),
+    sort: sortSchema.optional(),
     page: z.coerce.number().int().positive().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),
@@ -33,7 +35,7 @@ const categoryIdSchema = z.object({
 
 const createCategorySchema = z.object({
   body: z.object({
-    parentId: z.string().uuid().optional(),
+    parentId: z.string().uuid().nullable().optional(),
     name: z.string().trim().min(1).max(150),
     slug: z.string().trim().min(1).max(180).optional(),
     description: z.string().trim().max(1000).optional(),
@@ -47,7 +49,7 @@ const createCategorySchema = z.object({
 const updateCategorySchema = z.object({
   body: z
     .object({
-      parentId: z.string().uuid().optional(),
+      parentId: z.string().uuid().nullable().optional(),
       name: z.string().trim().min(1).max(150).optional(),
       slug: z.string().trim().min(1).max(180).optional(),
       description: z.string().trim().max(1000).optional(),

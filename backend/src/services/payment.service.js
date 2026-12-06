@@ -10,6 +10,8 @@ function enrichPayment(payment) {
   return {
     ...sanitized,
     orderNumber: payment.order_number,
+    customerName: sanitized.customerName,
+    customerEmail: sanitized.customerEmail,
   };
 }
 
@@ -19,6 +21,10 @@ async function listPayments(query) {
     orderId: query.orderId,
     status: query.status,
     paymentMethod: query.paymentMethod,
+    search: query.search,
+    createdFrom: query.createdFrom,
+    createdTo: query.createdTo,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -40,11 +46,13 @@ async function getPayment(id) {
     throw new ApiError(404, "Payment not found");
   }
 
-  return enrichPayment(payment);
+  return { ...enrichPayment(payment), history: await paymentRepository.listAuditHistory(id) };
 }
 
-async function updatePaymentStatus(id, status) {
-  const payment = await paymentRepository.updateStatus(id, status);
+async function updatePaymentStatus(id, input, changedBy) {
+  let payment;
+  try { payment = await paymentRepository.updateStatus(id, { ...input, changedBy }); }
+  catch (error) { if (error.statusCode) throw new ApiError(error.statusCode, error.message); throw error; }
 
   if (!payment) {
     throw new ApiError(404, "Payment not found");

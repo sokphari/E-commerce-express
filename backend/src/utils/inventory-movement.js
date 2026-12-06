@@ -6,10 +6,14 @@ function sanitizeInventoryMovement(movement) {
     productVariantId: movement.product_variant_id,
     type: movement.type,
     quantity: movement.quantity,
+    quantityBefore: movement.quantity_before,
+    quantityAfter: movement.quantity_after,
     referenceType: movement.reference_type,
     referenceId: movement.reference_id,
     note: movement.note,
+    externalReference: movement.external_reference,
     createdBy: movement.created_by,
+    createdByName: movement.actor_first_name ? `${movement.actor_first_name} ${movement.actor_last_name || ""}`.trim() : null,
     createdAt: movement.created_at,
     variant: movement.sku
       ? {

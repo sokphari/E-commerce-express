@@ -26,7 +26,11 @@ function ensureValidSalePrice(input, existingVariant = null) {
   const price = input.price ?? existingVariant?.price;
   const salePrice = input.salePrice ?? existingVariant?.sale_price;
 
-  if (salePrice !== undefined && salePrice !== null && Number(salePrice) > Number(price)) {
+  const toMinorUnits = (value) => {
+    const [whole, fraction = ""] = String(value).split(".");
+    return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  };
+  if (salePrice !== undefined && salePrice !== null && toMinorUnits(salePrice) > toMinorUnits(price)) {
     throw new ApiError(400, "Sale price cannot be greater than price");
   }
 }
@@ -37,6 +41,9 @@ async function listAdminVariants(query) {
     productId: query.productId,
     status: query.status,
     lowStockOnly: query.lowStockOnly,
+    stockStatus: query.stockStatus,
+    search: query.search,
+    sort: query.sort,
     limit: pagination.limit,
     offset: pagination.offset,
   });
@@ -73,7 +80,7 @@ async function listProductVariants(productId, query = {}) {
   };
 }
 
-async function createVariant(productId, input) {
+async function createVariant(productId, input, createdBy) {
   await ensureProductCanHaveVariant(productId);
   await ensureUniqueSku(input.sku);
   ensureValidSalePrice(input);
@@ -81,6 +88,7 @@ async function createVariant(productId, input) {
   const variant = await variantRepository.createVariant({
     ...input,
     productId,
+    createdBy,
   });
 
   return sanitizeProductVariant(variant);
@@ -93,6 +101,10 @@ async function updateVariant(id, input) {
     throw new ApiError(404, "Variant not found");
   }
 
+  if (input.stockQuantity !== undefined && Number(input.stockQuantity) !== Number(existingVariant.stock_quantity)) {
+    throw new ApiError(400, "Use the stock adjustment action so inventory changes are audited");
+  }
+
   if (input.sku) {
     await ensureUniqueSku(input.sku, id);
   }
@@ -101,6 +113,15 @@ async function updateVariant(id, input) {
 
   const variant = await variantRepository.updateVariant(id, input);
   return sanitizeProductVariant(variant);
+}
+
+async function adjustVariantStock(id, input, createdBy) {
+  try {
+    return sanitizeProductVariant(await variantRepository.adjustStock(id, input, createdBy));
+  } catch (error) {
+    if (error.statusCode) throw new ApiError(error.statusCode, error.message);
+    throw error;
+  }
 }
 
 async function archiveVariant(id) {
@@ -118,5 +139,6 @@ module.exports = {
   listProductVariants,
   createVariant,
   updateVariant,
+  adjustVariantStock,
   archiveVariant,
 };

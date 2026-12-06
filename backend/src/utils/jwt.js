@@ -8,6 +8,7 @@ function signAccessToken(user) {
       jti: crypto.randomUUID(),
       sub: user.id,
       role: user.role,
+      ver: user.auth_version ?? 0,
     },
     env.jwt.accessSecret,
     { expiresIn: env.jwt.accessExpiresIn }

@@ -16,6 +16,9 @@ export default function OrderDetailPage() {
   const [saving, setSaving] = useState(false);
   const [reviewDrafts, setReviewDrafts] = useState({});
   const [reviewingProductId, setReviewingProductId] = useState("");
+  const [reviewEligibility, setReviewEligibility] = useState([]);
+  const [paymentReference, setPaymentReference] = useState("");
+  const [paymentEvidence, setPaymentEvidence] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -24,6 +27,7 @@ export default function OrderDetailPage() {
       .then((response) => {
         if (!active) return;
         setOrder(response.data.order);
+        api.getOrderReviewEligibility(id).then((eligible) => { if (active) setReviewEligibility(eligible.data?.items || []); }).catch(() => { if (active) setReviewEligibility([]); });
         setMessage("");
       })
       .catch((error) => {
@@ -51,19 +55,23 @@ export default function OrderDetailPage() {
   }
 
   async function submitReview(item) {
-    const draft = reviewDrafts[item.productId] || { rating: 5, comment: "" };
+    const draft = reviewDrafts[item.id] || { rating: 5, title: "", comment: "" };
 
     try {
       setReviewingProductId(item.productId);
       await api.createReview(item.productId, {
+        orderItemId: item.id,
         rating: draft.rating,
-        comment: draft.comment.trim() || undefined,
+        title: draft.title.trim() || undefined,
+        comment: draft.comment.trim(),
       });
-      setMessage("Review submitted. It is pending admin approval before it appears publicly.");
+      setMessage("Review submitted. Its moderation status is shown in your review history.");
       setReviewDrafts((current) => ({
         ...current,
-        [item.productId]: { rating: 5, comment: "" },
+        [item.id]: { rating: 5, title: "", comment: "" },
       }));
+      const eligible = await api.getOrderReviewEligibility(id);
+      setReviewEligibility(eligible.data?.items || []);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -84,9 +92,20 @@ export default function OrderDetailPage() {
     }
   }
 
-  const canCancel = order && ["PENDING", "CONFIRMED"].includes(order.orderStatus);
-  const canReview = order?.orderStatus === "DELIVERED";
+  async function submitTransferReference(payment) {
+    if (!paymentReference.trim()) { setMessage("Enter the bank transaction reference."); return; }
+    try {
+      setSaving(true);
+      await api.submitPaymentReference(payment.id, { reference: paymentReference.trim(), amount: payment.amount, currency: payment.currency || "USD", evidenceReference: paymentEvidence.trim() || undefined });
+      const response = await api.getOrder(id);
+      setOrder(response.data.order);
+      setPaymentReference(""); setPaymentEvidence("");
+      setMessage("Transfer reference submitted. Payment remains pending until the store verifies it against the bank record.");
+    } catch (error) { setMessage(error.message); }
+    finally { setSaving(false); }
+  }
 
+  const canCancel = order && ["PENDING", "CONFIRMED"].includes(order.orderStatus);
   return (
     <section className="checkout-page">
       <Link className="back-link" to="/orders"><ArrowLeft size={16} /> Back to orders</Link>
@@ -103,13 +122,16 @@ export default function OrderDetailPage() {
               <div className="flex flex-wrap gap-3">
                 <StatusPill status={order.orderStatus} />
                 <StatusPill status={order.paymentStatus} />
+                {order.fulfillmentStatus && order.fulfillmentStatus !== "UNFULFILLED" ? <StatusPill status={order.fulfillmentStatus} /> : null}
               </div>
+              {order.fulfillmentStatus && order.fulfillmentStatus !== "UNFULFILLED" ? <Link className="button button-secondary order-tracking-link" to={`/orders/${id}/tracking`}><PackageCheck size={16}/> Track delivery</Link> : null}
               {canCancel ? <Button variant="danger" type="button" disabled={saving} onClick={cancelOrder}><Ban size={18} /> Cancel order</Button> : null}
+              {order.fulfillmentStatus === "DELIVERED" ? <Button variant="secondary" to={`/account/returns/create/${id}`}>Request a return</Button> : null}
             </section>
 
-            <section className="cart-card checkout-section">
+            <section className="cart-card checkout-section" id="reviews">
               <h2>Items</h2>
-              {canReview ? <p className="muted">This order is delivered, so you can review purchased products.</p> : <p className="muted">Review forms appear after this order is delivered.</p>}
+              {order.fulfillmentStatus === "DELIVERED" ? <p className="muted">You can submit one review for each delivered order item.</p> : <p className="muted">Review forms appear after this order is delivered.</p>}
               <div className="cart-items-panel">
                 {order.items?.map((item) => (
                   <article className="cart-item" key={item.id}>
@@ -123,24 +145,27 @@ export default function OrderDetailPage() {
                       <strong>{money(item.lineTotal)}</strong>
                       <small>{money(item.unitPrice)} each</small>
                     </div>
-                    {canReview ? (
+                    {reviewEligibility.some((eligible) => eligible.order_item_id === item.id && eligible.eligible) ? (
                       <div className="review-form-row">
                         <StarRating
-                          value={reviewDrafts[item.productId]?.rating || 5}
-                          onChange={(rating) => updateReviewDraft(item.productId, { rating })}
+                          value={reviewDrafts[item.id]?.rating || 5}
+                          onChange={(rating) => updateReviewDraft(item.id, { rating })}
                           ariaLabel={`Review rating for ${item.productName}`}
                         />
+                        <input maxLength={120} value={reviewDrafts[item.id]?.title || ""} onChange={(event) => updateReviewDraft(item.id, { title: event.target.value })} placeholder="Review title (optional)" />
                         <textarea
-                          value={reviewDrafts[item.productId]?.comment || ""}
-                          onChange={(event) => updateReviewDraft(item.productId, { comment: event.target.value })}
+                          value={reviewDrafts[item.id]?.comment || ""}
+                          onChange={(event) => updateReviewDraft(item.id, { comment: event.target.value })}
                           rows={3}
+                          maxLength={2000}
+                          required
                           placeholder="Share your experience with this product"
                         />
-                        <Button type="button" disabled={reviewingProductId === item.productId} onClick={() => submitReview(item)}>
+                        <Button type="button" disabled={reviewingProductId === item.id} onClick={() => submitReview(item)}>
                           <Send size={16} /> Submit review
                         </Button>
                       </div>
-                    ) : null}
+                    ) : reviewEligibility.some((eligible) => eligible.order_item_id === item.id && eligible.review_id) ? <p className="muted">A review has already been submitted for this purchase. <Link to="/account/reviews">View your reviews</Link></p> : null}
                   </article>
                 ))}
               </div>
@@ -156,8 +181,10 @@ export default function OrderDetailPage() {
             <div className="summary-line total"><span>Total</span><strong>{money(order.totalAmount)}</strong></div>
             {order.payments?.map((payment) => (
               <div className="payment-note" key={payment.id}>
-                <strong>{payment.paymentMethod}</strong>
-                <span>{payment.status}</span>
+                <strong>{payment.paymentMethod.replaceAll("_", " ")}</strong>
+                <StatusPill status={payment.transactionStatus || payment.status} />
+                {payment.paymentMethod === "BANK_TRANSFER" && ["PENDING","REJECTED"].includes(payment.transactionStatus) ? <div className="order-payment-reference"><p>Transfer {money(payment.amount,payment.currency)}. Enter the bank reference; the store will verify the actual transaction.</p><label>Bank transaction reference<input value={paymentReference} onChange={e=>setPaymentReference(e.target.value)} maxLength={150} placeholder="Reference shown by your bank"/></label><label>Evidence reference (optional)<input value={paymentEvidence} onChange={e=>setPaymentEvidence(e.target.value)} maxLength={500} placeholder="Secure upload is not available yet"/></label><Button disabled={saving} onClick={()=>submitTransferReference(payment)}>Submit for verification</Button></div>:null}
+                {payment.transactionStatus === "SUCCEEDED" ? <Link to={`/payments/${payment.id}/receipt`}>Print payment receipt</Link>:null}
               </div>
             ))}
           </aside>

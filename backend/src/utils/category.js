@@ -4,6 +4,9 @@ function sanitizeCategory(category) {
   return {
     id: category.id,
     parentId: category.parent_id,
+    parentName: category.parent_name || null,
+    productCount: Number(category.product_count || 0),
+    childCount: Number(category.child_count || 0),
     name: category.name,
     slug: category.slug,
     description: category.description,

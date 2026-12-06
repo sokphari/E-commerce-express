@@ -22,6 +22,10 @@ const env = {
       process.env.REDIS_URL ||
       `redis://${process.env.REDIS_HOST || "localhost"}:${process.env.REDIS_PORT || 6379}`,
   },
+  inventoryReservationMinutes: Math.max(5, Number(process.env.INVENTORY_RESERVATION_MINUTES) || 30),
+  businessTimezone: process.env.BUSINESS_TIMEZONE || "Asia/Phnom_Penh",
+  paymentMediaDir: process.env.PAYMENT_MEDIA_DIR || "./storage/payment-media",
+  reviewMediaDir: process.env.REVIEW_MEDIA_DIR || "./storage/review-media",
 };
 
 module.exports = env;

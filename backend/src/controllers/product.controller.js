@@ -43,6 +43,46 @@ async function getProductBySlug(req, res, next) {
   }
 }
 
+async function getAdminProductById(req, res, next) {
+  try {
+    const product = await productService.getAdminProductById(req.validated.params.id);
+    res.status(200).json({ success: true, data: { product } });
+  } catch (error) { next(error); }
+}
+
+async function getProductRecommendations(req, res, next) {
+  try {
+    const recentIds = req.validated.query.recentIds
+      ? req.validated.query.recentIds.split(",").filter(Boolean)
+      : [];
+    const recommendations = await productService.getProductRecommendations(
+      req.validated.params.slug,
+      recentIds
+    );
+
+    res.status(200).json({ success: true, data: recommendations });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function findBudgetRecommendations(req, res, next) {
+  try {
+    const result = await productService.findBudgetRecommendations(req.validated.query);
+    res.status(200).json({
+      success: true,
+      data: {
+        budget: result.budget,
+        currency: result.currency,
+        products: result.data,
+      },
+      pagination: result.pagination,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function createProduct(req, res, next) {
   try {
     const product = await productService.createProduct(req.validated.body);
@@ -95,6 +135,9 @@ module.exports = {
   listProducts,
   listAdminProducts,
   getProductBySlug,
+  getAdminProductById,
+  getProductRecommendations,
+  findBudgetRecommendations,
   createProduct,
   updateProduct,
   archiveProduct,

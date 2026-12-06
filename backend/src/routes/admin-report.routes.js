@@ -1,0 +1,2 @@
+const express=require("express");const{z}=require("zod");const validate=require("../middleware/validate.middleware");const controller=require("../controllers/admin-report.controller");
+const schema=z.object({body:z.object({}).optional(),params:z.object({}).optional(),query:z.object({from:z.string().date().optional(),to:z.string().date().optional()})});const router=express.Router();router.get("/",validate(schema),controller.dashboard);module.exports=router;

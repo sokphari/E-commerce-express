@@ -61,6 +61,33 @@
  *         schema: { type: string, format: uuid }
  *     responses:
  *       200: { description: Variant archived }
+ * /api/v1/admin/variants/{id}/stock:
+ *   patch:
+ *     tags: [Admin Catalog]
+ *     summary: Adjust variant stock and create an inventory audit record
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *       - in: header
+ *         name: Idempotency-Key
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [delta, note]
+ *             properties:
+ *               delta: { type: integer, description: Positive adds stock; negative records a correction }
+ *               note: { type: string, minLength: 3, maxLength: 255 }
+ *     responses:
+ *       200: { description: Stock adjusted and movement recorded }
+ *       400: { description: Invalid adjustment or resulting stock below zero }
  */
 
 const express = require("express");
@@ -72,6 +99,7 @@ const {
   updateVariantSchema,
   productVariantIdSchema,
   productVariantProductIdSchema,
+  adjustVariantStockSchema,
 } = require("../validators/product-variant.validator");
 
 const router = express.Router();
@@ -88,6 +116,7 @@ router.post(
   variantController.createVariant
 );
 router.patch("/variants/:id", validate(updateVariantSchema), variantController.updateVariant);
+router.patch("/variants/:id/stock", validate(adjustVariantStockSchema), variantController.adjustVariantStock);
 router.delete("/variants/:id", validate(productVariantIdSchema), variantController.archiveVariant);
 
 module.exports = router;

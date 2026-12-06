@@ -38,12 +38,14 @@ const orderController = require("../controllers/order.controller");
 const { authenticate } = require("../middleware/auth.middleware");
 const validate = require("../middleware/validate.middleware");
 const { orderIdSchema, listOrdersSchema } = require("../validators/order.validator");
+const fulfillmentController = require("../controllers/fulfillment.controller");
 
 const router = express.Router();
 
 router.use(authenticate);
 
 router.get("/", validate(listOrdersSchema), orderController.listCustomerOrders);
+router.get("/:id/tracking", validate(orderIdSchema), fulfillmentController.tracking);
 router.get("/:id", validate(orderIdSchema), orderController.getCustomerOrder);
 router.post("/:id/cancel", validate(orderIdSchema), orderController.cancelCustomerOrder);
 

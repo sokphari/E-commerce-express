@@ -130,7 +130,9 @@ export default function AccountPage() {
       <div className="account-stats">
         <Link className="account-stat" to="/wishlist"><Heart size={22} className="text-brand" /><span>Wishlist</span><strong>{wishlist.length}</strong></Link>
         <Link className="account-stat" to="/orders"><PackageSearch size={22} className="text-brand" /><span>Orders</span><strong>{orders.length}</strong></Link>
+        <Link className="account-stat" to="/account/warranties"><ShieldCheck size={22} className="text-brand" /><span>Warranties &amp; service</span><strong>View</strong></Link>
         <a className="account-stat" href="#addresses"><MapPin size={22} className="text-brand" /><span>Addresses</span><strong>{addresses.length}</strong></a>
+        <Link className="account-stat" to="/account/preferences"><ShieldCheck size={22} className="text-brand" /><span>Recommendation privacy</span><strong>Manage</strong></Link>
       </div>
 
       {user.role === "ADMIN" ? (

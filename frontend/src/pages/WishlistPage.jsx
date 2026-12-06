@@ -65,7 +65,7 @@ export default function WishlistPage() {
         <div className="product-grid">
           {items.map((item) => (
             <article className="product-card" key={item.id}>
-              <ProductThumb name={item.product.name} to={`/products/${item.product.slug}`} ariaLabel={item.product.name} />
+              <ProductThumb name={item.product.name} imageUrl={item.product.imageUrl} to={`/products/${item.product.slug}`} ariaLabel={item.product.name} />
               <div className="product-body">
                 <div className="product-meta">
                   <span>{item.product.brand?.name || "PhoneHub"}</span>

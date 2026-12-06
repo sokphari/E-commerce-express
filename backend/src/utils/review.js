@@ -10,6 +10,12 @@ function sanitizeReview(review) {
     status: review.status,
     createdAt: review.created_at,
     updatedAt: review.updated_at,
+    firstName: review.first_name,
+    lastName: review.last_name,
+    productName: review.product_name,
+    productSlug: review.product_slug,
+    productImageUrl: review.product_image_url,
+    verifiedPurchase: Boolean(review.verified_purchase),
     user: review.first_name
       ? {
           id: review.user_id,

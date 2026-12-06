@@ -1,115 +1,47 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Filter, Headphones, Search, ShieldCheck, Smartphone } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Notice from "../components/Notice";
-import ProductThumb from "../components/ProductThumb";
-import { api } from "../api/client";
+import ProductCard from "../components/ProductCard";
+import { useComparison } from "../context/ComparisonContext";
+import { api, isLocalPersonalizationEnabled } from "../api/client";
 import { fallbackProducts } from "../data/fallbackProducts";
-import { money } from "../lib/format";
 import carouselPhones from "../assets/carousel-phones.svg";
 import carouselAccessories from "../assets/carousel-accessories.svg";
 import carouselShopping from "../assets/carousel-shopping.svg";
+import RecommendationHomeSections from "../components/RecommendationHomeSections";
 
 const heroSlides = [
   {
     eyebrow: "New arrival",
-    title: "Smartphones for every customer",
-    description: "Feature your latest phones, variants, and stock from the backend catalog.",
+    title: "Find your next favorite phone.",
+    description: "Discover powerful cameras, vivid displays, and thoughtful details from the brands you trust.",
     action: "Shop phones",
     search: "phone",
     image: carouselPhones,
   },
   {
     eyebrow: "Accessories",
-    title: "Cases, chargers, earbuds",
-    description: "Help customers discover add-ons that fit their daily setup.",
+    title: "Make more of every day.",
+    description: "Shop reliable chargers, audio, and accessories selected for your everyday setup.",
     action: "Shop accessories",
     search: "accessories",
     image: carouselAccessories,
   },
   {
     eyebrow: "Trusted store",
-    title: "Wishlist, checkout, and orders",
-    description: "Test the full customer flow from product browsing to order tracking.",
+    title: "Technology that fits your life.",
+    description: "Explore new arrivals and find the right device for work, creativity, and everything in between.",
     action: "Browse products",
     search: "",
     image: carouselShopping,
   },
 ];
 
-const brandLogos = [
-  { name: "Apple", className: "brand-apple" },
-  { name: "Samsung", className: "brand-samsung" },
-  { name: "OPPO", className: "brand-oppo" },
-  { name: "vivo", className: "brand-vivo" },
-  { name: "HUAWEI", className: "brand-huawei" },
-  { name: "realme", className: "brand-realme" },
-  { name: "HONOR", className: "brand-honor" },
-  { name: "NOKIA", className: "brand-nokia" },
-  { name: "TECNO", className: "brand-tecno" },
-  { name: "Infinix", className: "brand-infinix" },
-  { name: "Xiaomi", className: "brand-xiaomi" },
-  { name: "Black Shark", className: "brand-blackshark" },
-  { name: "Nillkin", className: "brand-nillkin" },
-  { name: "COTECi", className: "brand-coteci" },
-  { name: "alnastyle", className: "brand-alnastyle" },
-  { name: "hoco.", className: "brand-hoco" },
-  { name: "XUNDD", className: "brand-xundd" },
-  { name: "ANKER", className: "brand-anker" },
-  { name: "DJI", className: "brand-dji" },
-  { name: "SONY", className: "brand-sony" },
-  { name: "JBL", className: "brand-jbl" },
-  { name: "Marshall", className: "brand-marshall" },
-  { name: "HIKSEMI", className: "brand-hiksemi" },
-];
-
-const staticBanners = [
-  {
-    title: "Latest phones",
-    description: "Browse new Apple, Samsung, and Android devices ready for your store catalog.",
-    label: "Phones",
-    icon: Smartphone,
-  },
-  {
-    title: "Accessories",
-    description: "Promote chargers, cases, earbuds, and useful add-ons beside every device.",
-    label: "Add-ons",
-    icon: Headphones,
-  },
-  {
-    title: "Secure shopping",
-    description: "Customers can save wishlist items, checkout, and track orders after login.",
-    label: "Customer flow",
-    icon: ShieldCheck,
-  },
-];
-
-function sectionTitleParts(title) {
-  const words = title.split(" ");
-  const accent = words.pop();
-  return { lead: words.join(" "), accent };
-}
-
-function getProductPrice(product) {
-  return product.minEffectivePrice || product.basePrice;
-}
-
-function ProductShowcaseCard({ product }) {
-  return (
-    <Link className="showcase-card" to={`/products/${product.slug}`}>
-      <ProductThumb name={product.name} className="showcase-thumb" />
-      <strong className="showcase-price">{money(getProductPrice(product))}</strong>
-      <h3>{product.name}</h3>
-      <span>View product</span>
-    </Link>
-  );
-}
-
 function ProductSection({ title, description, products, compact = false }) {
   const scrollerRef = useRef(null);
 
   if (!products.length) return null;
-  const parts = sectionTitleParts(title);
 
   function scrollProducts(direction) {
     if (!scrollerRef.current) return;
@@ -146,7 +78,7 @@ function ProductSection({ title, description, products, compact = false }) {
     <section className={compact ? "product-showcase compact" : "product-showcase"}>
       <div className="showcase-heading">
         <div>
-          <h2><span>{parts.lead}</span> {parts.accent}</h2>
+          <h2>{title}</h2>
           <p>{description}</p>
         </div>
         <div className="showcase-controls" aria-label={title + " controls"}>
@@ -155,21 +87,29 @@ function ProductSection({ title, description, products, compact = false }) {
         </div>
       </div>
       <div className="showcase-scroll" ref={scrollerRef} tabIndex={0} aria-label={title + " product list"}>
-        {products.map((product) => <ProductShowcaseCard product={product} key={product.id} />)}
+        {products.map((product) => <ProductCard product={product} key={product.id} />)}
       </div>
-      {compact && products.length >= 8 ? <button className="view-more-link" type="button">View more</button> : null}
     </section>
   );
 }
 
 export default function CatalogPage() {
+  const { budget: comparisonBudget, setBudget: setComparisonBudget } = useComparison();
   const location = useLocation();
-  const searchInputRef = useRef(null);
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
-  const [search, setSearch] = useState("");
+  const [, setSearch] = useState("");
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState("");
   const [activeSlide, setActiveSlide] = useState(0);
+  const [brands, setBrands] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [budget, setBudget] = useState("");
+  const [budgetCategoryId, setBudgetCategoryId] = useState("");
+  const [budgetBrandId, setBudgetBrandId] = useState("");
+  const [budgetColor, setBudgetColor] = useState("");
+  const [budgetStorage, setBudgetStorage] = useState("");
+  const [budgetRam, setBudgetRam] = useState("");
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -180,18 +120,25 @@ export default function CatalogPage() {
   }, []);
 
   useEffect(() => {
+    api.getBrands("?limit=12").then((response) => setBrands(response.data || [])).catch(() => setBrands([]));
+    api.getCategories("?limit=50").then((response) => setCategories(response.data || [])).catch(() => setCategories([]));
+  }, []);
+
+  useEffect(() => {
     if (location.state?.brandId) {
       setSearch(location.state.searchLabel || "");
       loadProducts("", { brandId: location.state.brandId, showLoading: false });
+    } else if (location.state?.categoryName && categories.length) {
+      const category = categories.find((item) => item.name.toLowerCase() === location.state.categoryName.toLowerCase());
+      if (category) loadProducts("", { categoryId: category.id, showLoading: false });
+    } else if (location.state?.section === "promotions") {
+      loadProducts("", { showLoading: false });
     } else if (location.state?.search) {
       setSearch(location.state.search);
       loadProducts(location.state.search, { showLoading: false });
     }
 
-    if (location.state?.focusSearch && searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  }, [location]);
+  }, [location, categories]);
 
   async function loadProducts(query = "", options = {}) {
     try {
@@ -201,6 +148,7 @@ export default function CatalogPage() {
       const params = new URLSearchParams();
       if (query) params.set("search", query);
       if (options.brandId) params.set("brandId", options.brandId);
+      if (options.categoryId) params.set("categoryId", options.categoryId);
       const queryString = params.toString();
       const response = await api.getProducts(queryString ? `?${queryString}` : "");
       setProducts(response.data || []);
@@ -209,7 +157,7 @@ export default function CatalogPage() {
     } catch {
       setProducts(fallbackProducts);
       setStatus("fallback");
-      setMessage("Backend is not reachable, showing demo products.");
+      setMessage("The live catalog is unavailable right now. Here are a few sample products.");
     }
   }
 
@@ -227,7 +175,7 @@ export default function CatalogPage() {
         if (!active) return;
         setProducts(fallbackProducts);
         setStatus("fallback");
-        setMessage("Backend is not reachable, showing demo products.");
+        setMessage("The live catalog is unavailable right now. Here are a few sample products.");
       });
 
     return () => {
@@ -240,6 +188,9 @@ export default function CatalogPage() {
     const featured = visibleProducts.filter((product) => product.isFeatured);
     return (featured.length ? featured : visibleProducts).slice(0, 16);
   }, [visibleProducts]);
+  const phoneProducts = useMemo(() => visibleProducts.filter((product) => /phone|smartphone/i.test(product.category?.name || "")), [visibleProducts]);
+  const accessoryProducts = useMemo(() => visibleProducts.filter((product) => /accessor/i.test(product.category?.name || "")), [visibleProducts]);
+  const promotionProducts = useMemo(() => visibleProducts.filter((product) => Number(product.minEffectivePrice || product.basePrice) < Number(product.basePrice || 0)), [visibleProducts]);
   const productSections = useMemo(() => {
     const groups = new Map();
 
@@ -259,31 +210,15 @@ export default function CatalogPage() {
       }));
   }, [visibleProducts]);
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    loadProducts(search.trim());
-  }
-
   return (
     <section className="catalog-page">
       <div className="catalog-header">
         <div>
-          <p className="eyebrow">PhoneHub storefront</p>
-          <p className="lede">Connect this frontend to your backend API and start testing the real customer shopping flow.</p>
+          <p className="eyebrow">PhoneHub · Phnom Penh</p>
+          <h1 className="catalog-title">Technology, chosen well.</h1>
+          <p className="lede">Discover smartphones and everyday accessories from brands you trust.</p>
         </div>
-        <form className="search-panel" onSubmit={handleSubmit}>
-          <Search size={18} />
-          <input
-            ref={searchInputRef}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search iPhone, Samsung, charger"
-            aria-label="Search products"
-          />
-          {/* Keep this button for future use if we want visible search submit again.
-          <Button type="submit" aria-label="Search products">Search</Button>
-          */}
-        </form>
+        <p className="catalog-assurance">Curated devices <span>·</span> Secure checkout <span>·</span> Local support</p>
       </div>
 
       <section className="hero-carousel" aria-label="Store highlights">
@@ -303,7 +238,7 @@ export default function CatalogPage() {
                 {slide.action}
               </button>
             </div>
-<div className="hero-media">
+            <div className="hero-media">
               <img src={slide.image} alt="" aria-hidden="true" />
             </div>
           </article>
@@ -330,41 +265,32 @@ export default function CatalogPage() {
         </div>
       </section>
 
-      <section className="brand-strip" aria-label="Shop by brand">
-        {brandLogos.map((brand) => (
+      <section className="brand-section" aria-labelledby="shop-by-brand">
+        <div className="section-heading-line"><div><p className="eyebrow">Find your favorite</p><h2 id="shop-by-brand">Shop by brand</h2></div></div>
+        <div className="brand-strip">
+        {brands.map((brand) => (
           <button
-            className={"brand-pill " + brand.className}
+            className="brand-pill"
             type="button"
-            key={brand.name}
+            key={brand.id}
             onClick={() => {
+              if (isLocalPersonalizationEnabled()) api.trackInteraction({ interactionType: "BRAND_VIEW", brandId: brand.id, eventId: crypto.randomUUID() }).catch(() => {});
               setSearch(brand.name);
-              loadProducts(brand.name, { showLoading: false });
+              loadProducts("", { brandId: brand.id, showLoading: false });
             }}
           >
             {brand.name}
           </button>
         ))}
+        {!brands.length ? ["Apple", "Samsung", "Xiaomi", "OPPO"].map((name) => <button className="brand-pill" type="button" key={name} onClick={() => { setSearch(name); loadProducts(name, { showLoading: false }); }}>{name}</button>) : null}
+        </div>
       </section>
 
-      <div className="banner-grid" aria-label="Store promotions">
-        {staticBanners.map((banner) => {
-          const Icon = banner.icon;
-          return (
-            <article className="promo-banner" key={banner.title}>
-              <span className="promo-banner-icon"><Icon size={24} /></span>
-              <div>
-                <small>{banner.label}</small>
-                <h2>{banner.title}</h2>
-                <p>{banner.description}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+      <div className="service-benefits" aria-label="Shopping benefits"><div><strong>Authentic selection</strong><span>Carefully sourced devices</span></div><div><strong>Secure checkout</strong><span>Protected customer accounts</span></div><div><strong>Order updates</strong><span>Track every purchase</span></div></div>
 
-      <div className="toolbar">
-        <span><Filter size={16} /> {visibleProducts.length} products</span>
-      </div>
+      <section className="home-budget-finder" aria-labelledby="budget-finder-title"><div><p className="eyebrow">Shop with confidence</p><h2 id="budget-finder-title">Find products within your budget</h2><p>Set your spending limit to see available products at or below it.</p></div><form onSubmit={(event) => { event.preventDefault(); if (isLocalPersonalizationEnabled()) api.trackInteraction({ interactionType: "BUDGET_SEARCH", categoryId: budgetCategoryId || undefined, brandId: budgetBrandId || undefined, eventId: crypto.randomUUID() }).catch(() => {}); setComparisonBudget(budget); const params = new URLSearchParams({ maxPrice: budget, sort: "price_desc", availability: "in_stock" }); if (budgetCategoryId) params.set("categoryId", budgetCategoryId); if (budgetBrandId) params.set("brandId", budgetBrandId); if (budgetColor.trim()) params.set("color", budgetColor.trim()); if (budgetStorage.trim()) params.set("storage", budgetStorage.trim()); if (budgetRam.trim()) params.set("ram", budgetRam.trim()); navigate(`/products?${params}`); }}><label htmlFor="home-budget">Your budget (USD)</label><div className="budget-amount-control"><span>$</span><input id="home-budget" type="number" min="0" step="0.01" required value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="e.g. 500.00"/><button className="button button-primary" type="submit">Find products</button></div><div className="budget-preference-row"><label>Category<select value={budgetCategoryId} onChange={(event) => setBudgetCategoryId(event.target.value)}><option value="">Any category</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Brand (optional)<select value={budgetBrandId} onChange={(event) => setBudgetBrandId(event.target.value)}><option value="">Any brand</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Color (optional)<input value={budgetColor} onChange={(event) => setBudgetColor(event.target.value)} placeholder="e.g. Black" /></label><label>Storage (optional)<input value={budgetStorage} onChange={(event) => setBudgetStorage(event.target.value)} placeholder="e.g. 256GB" /></label><label>RAM (optional)<input value={budgetRam} onChange={(event) => setBudgetRam(event.target.value)} placeholder="e.g. 8GB" /></label></div></form></section>
+
+      <RecommendationHomeSections budget={comparisonBudget} />
 
       {message && <Notice>{message}</Notice>}
 
@@ -376,10 +302,14 @@ export default function CatalogPage() {
         ) : (
           <>
             <ProductSection
-              title="Featured Products"
-              description="Most popular products recommended to you"
+              title="Featured products"
+              description="Customer favorites, selected by our team."
               products={featuredProducts}
             />
+
+            {phoneProducts.length ? <ProductSection title="Latest smartphones" description="Explore the latest devices available in store." products={phoneProducts.slice(0, 12)} /> : null}
+            {promotionProducts.length ? <ProductSection compact title="Special promotions" description="Save on selected phones and accessories." products={promotionProducts.slice(0, 12)} /> : null}
+            {accessoryProducts.length ? <ProductSection title="Popular accessories" description="Useful everyday essentials for your devices." products={accessoryProducts.slice(0, 12)} /> : null}
 
             {productSections.map((section) => (
               <ProductSection

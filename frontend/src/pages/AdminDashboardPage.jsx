@@ -5,14 +5,10 @@ import {
   Boxes,
   ClipboardList,
   CreditCard,
-  Home,
   LineChart,
-  LogOut,
   PackageSearch,
   RefreshCw,
-  Settings,
   ShieldCheck,
-  UserRound,
   Users,
   Warehouse,
 } from "lucide-react";
@@ -21,9 +17,9 @@ import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
 import Notice from "../components/Notice";
 import StatusPill from "../components/StatusPill";
-import ThemeToggle from "../components/ThemeToggle";
 import { useAuth } from "../hooks/useAuth";
 import { formatDateTime, money } from "../lib/format";
+import AdminManagementLayout from "../components/AdminManagementLayout";
 
 const adminRequests = {
   products: () => api.getAdminProducts("?limit=6"),
@@ -32,18 +28,8 @@ const adminRequests = {
   payments: () => api.getAdminPayments("?limit=6"),
   inventory: () => api.getAdminInventoryMovements("?limit=6"),
   reviews: () => api.getAdminReviews("?limit=6"),
+  userStats: () => api.getAdminUserStats(),
 };
-
-const sidebarItems = [
-  { id: "overview", label: "Dashboard", icon: Home },
-  { id: "users", label: "Users", icon: Users },
-  { id: "products", label: "Products", icon: PackageSearch },
-  { id: "orders", label: "Orders", icon: ClipboardList },
-  { id: "payments", label: "Payments", icon: CreditCard },
-  { id: "reports", label: "Reports", icon: LineChart },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "settings", label: "Settings", icon: Settings },
-];
 
 function getRows(result) {
   return result.status === "fulfilled" ? result.value.data || [] : [];
@@ -66,7 +52,7 @@ function StatCard({ icon, label, value, hint, href }) {
     </>
   );
 
-  if (href) return <a className="admin-stat-card" href={href}>{content}</a>;
+  if (href) return href.startsWith("/") ? <Link className="admin-stat-card" to={href}>{content}</Link> : <a className="admin-stat-card" href={href}>{content}</a>;
   return <div className="admin-stat-card">{content}</div>;
 }
 
@@ -100,7 +86,7 @@ function MiniSalesChart({ orders }) {
 }
 
 export default function AdminDashboardPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [dashboard, setDashboard] = useState({
@@ -110,6 +96,7 @@ export default function AdminDashboardPage() {
     payments: [],
     inventory: [],
     reviews: [],
+    userStats: null,
     totals: {},
   });
 
@@ -122,6 +109,11 @@ export default function AdminDashboardPage() {
     const next = { totals: {} };
 
     keys.forEach((key, index) => {
+      if (key === "userStats") {
+        next.userStats = results[index].status === "fulfilled" ? results[index].value.data?.stats || null : null;
+        if (results[index].status === "rejected") next.totals[key] = 0;
+        return;
+      }
       const rows = getRows(results[index]);
       next[key] = rows;
       next.totals[key] = getTotal(results[index], rows);
@@ -174,52 +166,12 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <section className="admin-shell">
-      <aside className="admin-sidebar" aria-label="Admin navigation">
-        <Link className="admin-sidebar-brand" to="/admin">
-          <span className="brand-mark-sm"><ShieldCheck size={20} /></span>
-          <span>PhoneHub Admin</span>
-        </Link>
-        <nav className="admin-sidebar-nav">
-          {sidebarItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <a className={item.id === "overview" ? "active" : ""} href={"#admin-" + item.id} key={item.id}>
-                <Icon size={18} />
-                <span>{item.label}</span>
-              </a>
-            );
-          })}
-        </nav>
-        <button className="admin-sidebar-logout" type="button" onClick={logout}>
-          <LogOut size={18} />
-          <span>Logout</span>
-        </button>
-      </aside>
-
-      <div className="admin-main">
-        <header className="admin-topbar">
-          <div>
-            <p className="eyebrow">Admin dashboard</p>
-            <h1>Store overview</h1>
-          </div>
-          <div className="admin-topbar-actions">
-            <button className="icon-button" type="button" title="Notifications" aria-label="Notifications">
-              <Bell size={18} />
-            </button>
-            <ThemeToggle />
-            <Link className="admin-profile" to="/account" title="Admin profile" aria-label="Admin profile">
-              <UserRound size={18} />
-              <span>{user.firstName || "Admin"}</span>
-            </Link>
-          </div>
-        </header>
-
+    <AdminManagementLayout title="Store overview" actions={<button className="icon-button" type="button" title="Notifications" aria-label="Notifications"><Bell size={18}/></button>}>
         {message ? <Notice>{message}</Notice> : null}
 
         <div className="admin-content" id="admin-overview" aria-busy={loading}>
           <div className="admin-stat-grid">
-            <StatCard href="#admin-users" icon={<Users size={22} />} label="Users" value="-" hint="Coming next" />
+            <StatCard href="/admin/users" icon={<Users size={22} />} label="Users" value={dashboard.userStats?.totalUsers ?? "-"} hint={dashboard.userStats ? `${dashboard.userStats.activeUsers} active · ${dashboard.userStats.inactiveUsers} inactive` : "Manage user accounts"} />
             <StatCard href="#admin-orders" icon={<ClipboardList size={22} />} label="Orders" value={dashboard.totals.orders ?? "-"} hint={String(stats.activeOrders.length) + " active"} />
             <StatCard href="#admin-reports" icon={<LineChart size={22} />} label="Revenue" value={money(stats.revenue)} hint="Recent loaded orders" />
             <StatCard href="#admin-products" icon={<Boxes size={22} />} label="Sales" value={stats.sales || dashboard.totals.variants || "-"} hint="Items/variants" />
@@ -252,11 +204,14 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="admin-operations-grid">
-            <AdminPanel id="admin-users" title="Users" icon={<Users size={20} className="text-brand" />}>
-              <p className="muted">User management will connect here after the user admin endpoints are added.</p>
+            <AdminPanel title="Users" icon={<Users size={20} className="text-brand" />} action={<Button to="/admin/users" size="sm"><Users size={15}/> Manage users</Button>}>
+              <div className="admin-workbench">
+                <article className="admin-action-card"><strong>{dashboard.userStats?.administrators ?? "-"}</strong><p className="muted">Administrators</p></article>
+                <article className="admin-action-card"><strong>{dashboard.userStats?.customers ?? "-"}</strong><p className="muted">Customers</p></article>
+              </div>
             </AdminPanel>
 
-            <AdminPanel id="admin-products" title="Products and variants" icon={<PackageSearch size={20} className="text-brand" />}>
+            <AdminPanel id="admin-products" title="Products and variants" icon={<PackageSearch size={20} className="text-brand" />} action={<Button to="/admin/products" size="sm"><PackageSearch size={15}/> Manage products</Button>}>
               <div className="admin-workbench">
                 {dashboard.products.map((product) => (
                   <article className="admin-action-card" key={product.id}>
@@ -322,7 +277,6 @@ export default function AdminDashboardPage() {
             </AdminPanel>
           </div>
         </div>
-      </div>
-    </section>
+    </AdminManagementLayout>
   );
 }

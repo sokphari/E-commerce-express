@@ -33,7 +33,8 @@ async function updatePaymentStatus(req, res, next) {
   try {
     const payment = await paymentService.updatePaymentStatus(
       req.validated.params.id,
-      req.validated.body.status
+      req.validated.body,
+      req.user.id
     );
 
     res.status(200).json({

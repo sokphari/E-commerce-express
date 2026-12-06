@@ -14,7 +14,7 @@ async function authenticate(req, res, next) {
     const payload = verifyAccessToken(token);
     const user = await userRepository.findById(payload.sub);
 
-    if (!user || user.status !== "ACTIVE") {
+    if (!user || user.status !== "ACTIVE" || user.deleted_at || Number(payload.ver ?? 0) !== Number(user.auth_version ?? 0)) {
       throw new ApiError(401, "Invalid authentication token");
     }
 
@@ -24,6 +24,12 @@ async function authenticate(req, res, next) {
     if (error instanceof ApiError) return next(error);
     return next(new ApiError(401, "Invalid authentication token"));
   }
+}
+
+async function authenticateIfPresent(req, res, next) {
+  const authorization = req.headers.authorization;
+  if (!authorization) return next();
+  return authenticate(req, res, next);
 }
 
 function authorize(...roles) {
@@ -38,5 +44,6 @@ function authorize(...roles) {
 
 module.exports = {
   authenticate,
+  authenticateIfPresent,
   authorize,
 };

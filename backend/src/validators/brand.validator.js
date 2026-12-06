@@ -1,6 +1,7 @@
 const { z } = require("zod");
 
-const statusSchema = z.enum(["ACTIVE", "INACTIVE"]);
+const statusSchema = z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]);
+const sortSchema = z.enum(["newest", "oldest", "name_asc", "name_desc", "products_desc"]);
 
 const listBrandsSchema = z.object({
   body: z.object({}).optional(),
@@ -8,6 +9,7 @@ const listBrandsSchema = z.object({
   query: z.object({
     search: z.string().trim().max(100).optional(),
     status: statusSchema.optional(),
+    sort: sortSchema.optional(),
     page: z.coerce.number().int().positive().optional(),
     limit: z.coerce.number().int().positive().max(100).optional(),
   }),

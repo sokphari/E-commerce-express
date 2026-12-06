@@ -1,9 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api, getStoredUser, setStoredSession } from "../api/client";
 import { AuthContext } from "./auth-context";
 
 export function AuthProvider({ children }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(() => getStoredUser());
+
+  useEffect(() => {
+    function handleExpiredSession() {
+      setUser(null);
+      navigate("/login", { replace: true, state: { from: `${location.pathname}${location.search}` } });
+    }
+    window.addEventListener("phonehub:session-expired", handleExpiredSession);
+    return () => window.removeEventListener("phonehub:session-expired", handleExpiredSession);
+  }, [location.pathname, location.search, navigate]);
 
   async function login(input) {
     const response = await api.login(input);

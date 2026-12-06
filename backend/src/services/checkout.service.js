@@ -4,7 +4,7 @@ const { sanitizeOrderDetail, sanitizePayment } = require("../utils/order");
 const addressRepository = require("../repositories/address.repository");
 const checkoutRepository = require("../repositories/checkout.repository");
 
-async function checkout(userId, input) {
+async function checkout(userId, input, idempotencyKey) {
   const address = await addressRepository.findByIdForUser(input.addressId, userId);
 
   if (!address) {
@@ -17,6 +17,7 @@ async function checkout(userId, input) {
       address: sanitizeAddress(address),
       paymentMethod: input.paymentMethod,
       notes: input.notes,
+      idempotencyKey,
     });
 
     return {

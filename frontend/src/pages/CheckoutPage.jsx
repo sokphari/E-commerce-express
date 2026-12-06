@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { CheckCircle2, MapPin, Plus, ReceiptText } from "lucide-react";
 import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
@@ -19,8 +20,11 @@ const initialAddress = {
 };
 
 export default function CheckoutPage() {
+  const navigate = useNavigate();
+  const checkoutKey = useRef(sessionStorage.getItem("phonehub_checkout_key") || crypto.randomUUID());
   const [cart, setCart] = useState(null);
   const [addresses, setAddresses] = useState([]);
+  const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("CASH_ON_DELIVERY");
   const [notes, setNotes] = useState("");
@@ -33,13 +37,16 @@ export default function CheckoutPage() {
   useEffect(() => {
     let active = true;
 
-    Promise.all([api.getCart(), api.getAddresses()])
-      .then(([cartResponse, addressResponse]) => {
+    Promise.all([api.getCart(), api.getAddresses(), api.getPaymentMethods()])
+      .then(([cartResponse, addressResponse, methodResponse]) => {
         if (!active) return;
         const nextCart = cartResponse.data.cart;
         const nextAddresses = addressResponse.data || [];
         setCart(nextCart);
         setAddresses(nextAddresses);
+        const methods = methodResponse.data || [];
+        setPaymentMethods(methods);
+        if (!methods.some((method) => method.code === "CASH_ON_DELIVERY")) setPaymentMethod(methods[0]?.code || "");
         setSelectedAddressId(nextAddresses.find((address) => address.isDefault)?.id || nextAddresses[0]?.id || "");
         setMessage("");
       })
@@ -87,11 +94,21 @@ export default function CheckoutPage() {
 
     try {
       setSaving(true);
-      const response = await api.checkout({ addressId: selectedAddressId, paymentMethod, notes: notes.trim() || undefined });
+      sessionStorage.setItem("phonehub_checkout_key", checkoutKey.current);
+      const response = await api.checkout({ addressId: selectedAddressId, paymentMethod, notes: notes.trim() || undefined }, checkoutKey.current);
+      sessionStorage.removeItem("phonehub_checkout_key");
+      if (paymentMethod === "KHQR_STATIC") {
+        navigate(`/checkout/payment/${response.data.order.id}`);
+        return;
+      }
       setSuccess(response.data.order);
       setCart({ ...cart, items: [], summary: { itemCount: 0, totalQuantity: 0, subtotal: "0.00" } });
       setMessage("Checkout completed successfully.");
     } catch (error) {
+      if (error.status) {
+        checkoutKey.current = crypto.randomUUID();
+        sessionStorage.setItem("phonehub_checkout_key", checkoutKey.current);
+      }
       setMessage(error.message);
     } finally {
       setSaving(false);
@@ -107,6 +124,7 @@ export default function CheckoutPage() {
           <h1>{success.orderNumber}</h1>
           <p className="muted">Your order is now saved in the backend.</p>
           <strong>{money(success.totalAmount)}</strong>
+          {success.payments?.[0]?.paymentMethod === "BANK_TRANSFER" ? <p className="muted">Submit your bank transaction reference from the order page. Your order remains unverified until the store confirms the bank record.</p> : null}
           <div className="success-actions">
             <Button to="/account">View account</Button>
             <Button variant="secondary" to="/">Continue shopping</Button>
@@ -174,14 +192,10 @@ export default function CheckoutPage() {
             <section className="cart-card checkout-section">
               <h2>Payment method</h2>
               <div className="payment-options">
-                {[
-                  ["CASH_ON_DELIVERY", "Cash on delivery"],
-                  ["MOCK_CARD", "Mock card"],
-                  ["MOCK_QR", "Mock QR"],
-                ].map(([value, label]) => (
-                  <label className={paymentMethod === value ? "payment-option active" : "payment-option"} key={value}>
-                    <input type="radio" name="paymentMethod" value={value} checked={paymentMethod === value} onChange={(event) => setPaymentMethod(event.target.value)} />
-                    <span>{label}</span>
+                {paymentMethods.map((method) => (
+                  <label className={paymentMethod === method.code ? "payment-option active" : "payment-option"} key={method.code}>
+                    <input type="radio" name="paymentMethod" value={method.code} checked={paymentMethod === method.code} onChange={(event) => setPaymentMethod(event.target.value)} />
+                    <span><strong>{method.displayName}</strong>{method.description ? <small>{method.description}</small> : null}{method.customerInstructions ? <small>{method.customerInstructions}</small> : null}</span>
                   </label>
                 ))}
               </div>
@@ -202,7 +216,7 @@ export default function CheckoutPage() {
             </div>
             <div className="summary-line total"><span>Subtotal</span><strong>{money(cart.summary.subtotal)}</strong></div>
             {selectedAddress ? <p className="muted">Ship to {selectedAddress.city}</p> : null}
-            <Button fullWidth disabled={saving || !selectedAddressId} onClick={placeOrder}>{saving ? "Processing" : "Place order"}</Button>
+            <Button fullWidth disabled={saving || !selectedAddressId || !paymentMethod} onClick={placeOrder}>{saving ? "Processing" : "Place order"}</Button>
           </aside>
         </div>
       )}
