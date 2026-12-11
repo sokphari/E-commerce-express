@@ -30,6 +30,12 @@ const adminRequests = {
   reviews: () => api.getAdminReviews("?limit=6"),
   userStats: () => api.getAdminUserStats(),
 };
+function reportRangeQuery() {
+  const to = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Phnom_Penh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const fromDate = new Date(Date.now() - 29 * 86400000);
+  const from = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Phnom_Penh", year: "numeric", month: "2-digit", day: "2-digit" }).format(fromDate);
+  return `?from=${from}&to=${to}`;
+}
 
 function getRows(result) {
   return result.status === "fulfilled" ? result.value.data || [] : [];
@@ -69,9 +75,8 @@ function AdminPanel({ title, icon, children, id, action }) {
 }
 
 function MiniSalesChart({ orders }) {
-  const bars = orders.slice(0, 7).map((order) => Number(order.totalAmount || 0));
-  const fallback = [30, 48, 40, 72, 58, 86, 64];
-  const values = bars.length ? bars : fallback;
+  const values = orders.slice(-7).map((order) => Number(order.totalAmount || 0));
+  if (!values.length) return null;
   const max = Math.max(...values, 1);
 
   return (
@@ -105,8 +110,9 @@ export default function AdminDashboardPage() {
   const loadDashboard = useCallback(async () => {
     if (!canLoad) return;
     const keys = Object.keys(adminRequests);
-    const results = await Promise.allSettled(keys.map((key) => adminRequests[key]()));
-    const next = { totals: {} };
+    const results = await Promise.allSettled([...keys.map((key) => adminRequests[key]()), api.getAdminReports(reportRangeQuery())]);
+    const reportResult = results[keys.length];
+    const next = { totals: {}, report: reportResult.status === "fulfilled" ? reportResult.value.data?.report || null : null };
 
     keys.forEach((key, index) => {
       if (key === "userStats") {
@@ -130,11 +136,9 @@ export default function AdminDashboardPage() {
   }, [loadDashboard]);
 
   const stats = useMemo(() => {
-    const revenue = dashboard.orders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0);
-    const sales = dashboard.orders.reduce((sum, order) => sum + Number(order.items?.length || order.totalItems || 0), 0);
-    const activeOrders = dashboard.orders.filter((order) => !["DELIVERED", "CANCELLED", "REFUNDED"].includes(order.orderStatus));
-
-    return { revenue, sales, activeOrders };
+    const report = dashboard.report;
+    const activeOrders = (report?.orderStatuses || []).filter(({ order_status }) => !["DELIVERED", "CANCELLED", "REFUNDED"].includes(order_status)).reduce((sum, row) => sum + Number(row.orders), 0);
+    return { revenue: report?.sales?.gross_sales, sales: report?.sales?.units_sold, activeOrders, daily: report?.daily || [] };
   }, [dashboard]);
 
   if (!user) {
@@ -173,13 +177,13 @@ export default function AdminDashboardPage() {
           <div className="admin-stat-grid">
             <StatCard href="/admin/users" icon={<Users size={22} />} label="Users" value={dashboard.userStats?.totalUsers ?? "-"} hint={dashboard.userStats ? `${dashboard.userStats.activeUsers} active · ${dashboard.userStats.inactiveUsers} inactive` : "Manage user accounts"} />
             <StatCard href="#admin-orders" icon={<ClipboardList size={22} />} label="Orders" value={dashboard.totals.orders ?? "-"} hint={String(stats.activeOrders.length) + " active"} />
-            <StatCard href="#admin-reports" icon={<LineChart size={22} />} label="Revenue" value={money(stats.revenue)} hint="Recent loaded orders" />
-            <StatCard href="#admin-products" icon={<Boxes size={22} />} label="Sales" value={stats.sales || dashboard.totals.variants || "-"} hint="Items/variants" />
+            <StatCard href="/admin/reports" icon={<LineChart size={22} />} label="Gross order subtotal" value={stats.revenue === undefined ? "Unavailable" : money(stats.revenue)} hint="Last 30 days · excludes cancelled orders" />
+            <StatCard href="/admin/reports/sales" icon={<Boxes size={22} />} label="Units sold" value={stats.sales ?? "-"} hint="Historical order item quantities" />
           </div>
 
           <div className="admin-dashboard-grid">
             <AdminPanel id="admin-reports" title="Sales chart" icon={<LineChart size={20} className="text-brand" />}>
-              <MiniSalesChart orders={dashboard.orders} />
+              {stats.daily.length ? <MiniSalesChart orders={stats.daily.map((row) => ({ totalAmount: row.sales, createdAt: row.day }))} /> : <p className="muted">No sales activity to chart.</p>}
             </AdminPanel>
 
             <AdminPanel

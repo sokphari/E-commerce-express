@@ -120,6 +120,27 @@ export async function apiRequest(path, options = {}, allowRefresh = true) {
   return payload;
 }
 
+export async function downloadAdminSalesReport(query = "") {
+  const request = async () => fetch(`${API_BASE_URL}/admin/reports/sales/export.csv${query}`, {
+    headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+  });
+  let response = await request();
+  if (response.status === 401 && getToken()) {
+    try { await refreshSession(); response = await request(); }
+    catch (error) {
+      if (error.status === 401 || error.status === 403) expireSession();
+      throw error;
+    }
+  }
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    const error = new Error(payload.message || "Report export failed");
+    error.status = response.status;
+    throw error;
+  }
+  return response.blob();
+}
+
 export const api = {
   getProducts: (query = "") => apiRequest(`/products${query}`),
   getBudgetRecommendations: (query = "") => apiRequest(`/products/budget-recommendations${query}`),
@@ -330,4 +351,6 @@ export const api = {
   reconcileAdminReviewSummaries: () => apiRequest("/admin/reviews/summaries/reconcile", { method: "POST", body: JSON.stringify({}) }),
   updateAdminReviewStatus: (id, input) => apiRequest(`/admin/reviews/${id}/status`, { method: "PATCH", body: JSON.stringify(input) }),
   getAdminReports: (query = "") => apiRequest(`/admin/reports${query}`),
+  getAdminSalesReport: (path, query = "") => apiRequest(`/admin/reports/sales/${path}${query}`),
+  getAdminOrderReport: (path, query = "") => apiRequest(`/admin/reports/orders/${path}${query}`),
 };

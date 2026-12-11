@@ -24,6 +24,7 @@ import AdminPaymentManagementPage from "./pages/AdminPaymentManagementPage";
 import { AdminReviewOverviewPage, AdminReviewListPage, AdminReviewDetailPage, AdminReportedReviewsPage, AdminReviewSettingsPage } from "./pages/AdminReviewPages";
 import { CustomerReviewsPage, CustomerReviewDetailPage } from "./pages/CustomerReviewsPage";
 import AdminReportsPage from "./pages/AdminReportsPage";
+import SalesOrderReportsPage from "./pages/SalesOrderReportsPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import AdminUserFormPage from "./pages/AdminUserFormPage";
 import AdminUserDetailPage from "./pages/AdminUserDetailPage";
@@ -125,10 +126,24 @@ export default function App() {
             <Route path="account/reviews" element={<CustomerReviewsPage />} />
             <Route path="account/reviews/:id" element={<CustomerReviewDetailPage />} />
             <Route path="admin/reports" element={<AdminReportsPage />} />
-            <Route path="admin/reports/sales" element={<AdminReportsPage />} />
+            <Route path="admin/reports/sales" element={<SalesOrderReportsPage mode="sales" report="overview" />} />
+            <Route path="admin/reports/sales/products" element={<SalesOrderReportsPage mode="sales" report="products" />} />
+            <Route path="admin/reports/sales/variants" element={<SalesOrderReportsPage mode="sales" report="variants" />} />
+            <Route path="admin/reports/sales/brands" element={<SalesOrderReportsPage mode="sales" report="brands" />} />
+            <Route path="admin/reports/sales/categories" element={<SalesOrderReportsPage mode="sales" report="categories" />} />
+            <Route path="admin/reports/sales/discounts" element={<SalesOrderReportsPage mode="sales" report="discounts" />} />
+            <Route path="admin/reports/sales/transactions" element={<SalesOrderReportsPage mode="sales" report="transactions" />} />
+            <Route path="admin/reports/sales/slow-products" element={<SalesOrderReportsPage mode="sales" report="slow-products" />} />
             <Route path="admin/reports/inventory" element={<AdminReportsPage />} />
             <Route path="admin/reports/payments" element={<AdminReportsPage />} />
             <Route path="admin/reports/customers" element={<AdminReportsPage />} />
+            <Route path="admin/reports/orders" element={<SalesOrderReportsPage mode="orders" report="overview" />} />
+            <Route path="admin/reports/orders/cancellations" element={<SalesOrderReportsPage mode="orders" report="cancellations" />} />
+            <Route path="admin/reports/financial" element={<AdminReportsPage />} />
+            <Route path="admin/reports/profit" element={<AdminReportsPage />} />
+            <Route path="admin/reports/fulfillment" element={<AdminReportsPage />} />
+            <Route path="admin/reports/after-sales" element={<AdminReportsPage />} />
+            <Route path="admin/reports/reviews" element={<AdminReportsPage />} />
             <Route path="admin/recommendations" element={<AdminRecommendationsPage />} />
             <Route path="wishlist" element={<WishlistPage />} />
             <Route path="orders" element={<OrdersPage />} />
