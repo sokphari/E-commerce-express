@@ -989,6 +989,44 @@ describe("core PhoneHub API flow", () => {
     const reports = await request(app).get("/api/v1/admin/reports?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
     expect(reports.status).toBe(200);
     expect(reports.body.data.report.payments.pending_count).toBeGreaterThanOrEqual(1);
+    expect(Number(reports.body.data.report.sales.units_sold)).toBeGreaterThanOrEqual(2);
+    expect(reports.body.data.report.alerts).toHaveProperty("low_stock_variants");
+    expect(reports.body.data.report.fulfillment).toHaveProperty("avg_delivery_hours");
+    expect(reports.body.data.metrics.grossProfit.limitations).toMatch(/historical COGS/i);
+    const salesSummary = await request(app).get("/api/v1/admin/reports/sales/summary?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(salesSummary.status).toBe(200);
+    expect(salesSummary.body.data).toHaveProperty("gross_merchandise_sales");
+    expect(salesSummary.body.data).toHaveProperty("recognized_returns");
+    expect(salesSummary.body.data.definitions.discounts).toMatch(/order-level/i);
+    const salesProducts = await request(app).get("/api/v1/admin/reports/sales/products?page=1&pageSize=10&sort=net_sales").set("Authorization", `Bearer ${adminToken}`);
+    expect(salesProducts.status).toBe(200);
+    expect(salesProducts.body.data).toHaveProperty("pagination.totalItems");
+    const salesTrend = await request(app).get("/api/v1/admin/reports/sales/trends?from=2000-01-01&to=2099-01-01&groupBy=month").set("Authorization", `Bearer ${adminToken}`);
+    expect(salesTrend.status).toBe(200);
+    expect(Array.isArray(salesTrend.body.data)).toBe(true);
+    const discountReport = await request(app).get("/api/v1/admin/reports/sales/discounts?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(discountReport.status).toBe(200);
+    const transactionReport = await request(app).get("/api/v1/admin/reports/sales/transactions?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(transactionReport.status).toBe(200);
+    const salesExport = await request(app).get("/api/v1/admin/reports/sales/export.csv?from=2000-01-01&to=2099-01-01&report=products").set("Authorization", `Bearer ${adminToken}`);
+    expect(salesExport.status).toBe(200);
+    expect(salesExport.headers["content-type"]).toMatch(/text\/csv/);
+    const orderSummary = await request(app).get("/api/v1/admin/reports/orders/summary?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(orderSummary.status).toBe(200);
+    const orderBreakdowns = await request(app).get("/api/v1/admin/reports/orders/breakdowns?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(orderBreakdowns.status).toBe(200);
+    const cancellationReport = await request(app).get("/api/v1/admin/reports/orders/cancellations?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(cancellationReport.status).toBe(200);
+    const cancellationSummary = await request(app).get("/api/v1/admin/reports/orders/cancellations/summary?from=2000-01-01&to=2099-01-01").set("Authorization", `Bearer ${adminToken}`);
+    expect(cancellationSummary.status).toBe(200);
+    const customerSalesReport = await request(app).get("/api/v1/admin/reports/sales/summary").set("Authorization", `Bearer ${customerToken}`);
+    expect(customerSalesReport.status).toBe(403);
+    const invalidSalesPeriod = await request(app).get("/api/v1/admin/reports/sales/products?from=2026-12-08&to=2026-12-07").set("Authorization", `Bearer ${adminToken}`);
+    expect(invalidSalesPeriod.status).toBe(422);
+    const customerReport = await request(app).get("/api/v1/admin/reports").set("Authorization", `Bearer ${customerToken}`);
+    expect(customerReport.status).toBe(403);
+    const invalidReportRange = await request(app).get("/api/v1/admin/reports?from=2026-12-08&to=2026-12-07").set("Authorization", `Bearer ${adminToken}`);
+    expect(invalidReportRange.status).toBe(422);
 
     const movementsResponse = await request(app)
       .get(`/api/v1/admin/variants/${variantId}/inventory-movements`)

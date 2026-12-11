@@ -1577,7 +1577,7 @@ Next phase after this work is validated: real media upload/storage, then a separ
 - Documented endpoint and variant expiry in OpenAPI. Added unit and integration coverage for exact budget boundaries, decimals/invalid ranges, combined same-variant filters, available stock, expired discounts and cent-exact cart arithmetic.
 - Validation: 6 backend suites / 41 tests pass; frontend lint exits 0 with React hook and JSX-key warnings; production build succeeds with Vite's advisory large main chunk warning; changed backend modules pass `node -c`. Browser visual QA and frontend component tests remain unverified because there is no frontend test runner configured.
 - Phase status: IMPLEMENTED; automated checks pass. Complete manual desktop/tablet/mobile visual QA before calling the storefront release-ready. Do not infer promotion expiry beyond the configured per-variant timestamp or alter checkout revalidation.
-- Scope, effort, criteria, dependencies and rollback are recorded in `docs/smart-product-discovery-phase-6.0-plan.md`. Phase 6.1 has not started.
+- Scope, effort, criteria, dependencies and rollback are recorded in `docs/smart-product-discovery-phase-6.0-plan.md`. Phase 6.1 Smart Product Discovery has been implemented; see the reports below for later reporting work.
 
 
 ## Phase 6.1 — Advanced Product Comparison Management
@@ -1589,3 +1589,25 @@ Status: Implemented. Plan, acceptance criteria, functional requirements, and ris
 - Added ID-only local comparison persistence, maximum-four validation, compatible product checks, comparison tray, replacement/removal/clear, URL sharing, and current variant selection. Comparison page includes live price/stock, budget status, discounts, difference filtering, configured best-value hints, dynamic specification rows, cart/wishlist actions, and loading/error/unavailable states.
 - Added category attribute management UI and OpenAPI documentation. Updated backend README with endpoint details.
 - Validation: backend Jest 7 suites / 46 tests pass; frontend comparison unit tests, lint and Vite production build pass; changed backend JavaScript syntax checks and `git diff --check` pass. Lint has warnings and the frontend bundle exceeds Vite’s 500 kB advisory. Browser visual QA remains to be completed.
+
+
+### Core Reports & Analytics Phase 6.0 (2026-12-07)
+
+- Audited the paginated dashboard calculation and found revenue was summed only from the loaded order page and the sales count was based on item/variant counts. Replaced dashboard totals/chart source with the server report aggregate.
+- Added Phnom Penh date-range validation, an initial centralized metric dictionary, and an initial Phase 6.0 scope/schedule/risks/acceptance plan.
+- Reporting now separates non-cancelled order value, payment successes, successful refunds, current inventory snapshot, customer registrations, fulfillment, after-sales, reviews, COD and operational alerts. No profit or inventory value is claimed without historical cost data.
+- Validation passed (backend 9 suites / 59 tests; frontend 4 tests; lint and build exit 0). Phase 6.0 status remains NOT READY because comparison periods, full report filters/breakdowns, export audit governance, cache/performance measurements, browser visual QA, and business sign-off are incomplete. See `docs/phase-6.0-reports-implementation-report.md`.
+
+### Sales & Order Reports Phase 6.1 (2026-12-07)
+
+- Added admin-only summary, time trends, product/variant/brand/category performance, slow-selling products, unattributed discounts, historical transactions, order cohort analytics, payment/delivery method breakdowns, and cancellation analysis.
+- Added validated range/filter/sort/pagination query contracts and CSV exports for sales detail reports with formula-injection escaping, 10,000-row maximum, and admin audit log entries.
+- Added a `025_sales_order_reporting_indexes.sql` additive migration and dedicated React routes and pages for sales and order reports. Existing reports navigation stays grouped, with report page tabs for detail views.
+- Updated the reporting metric dictionary and Phase 6.1 plan. See the current Phase 6.0 implementation report: status remains NOT READY; Phase 6.1 still requires business-policy sign-off, production query-plan review, and browser QA.
+
+## Phase 6.2 Financial & Payment Reports — planning
+
+- Scope and delivery plan recorded in `docs/phase-6.2-financial-payment-reports-plan.md`.
+- Schedule estimate: 10–15 engineering days plus business/QA review; monetary cost unavailable without a billing rate.
+- Key limits found during source audit: no general payment allocation ledger or full cash ledger; KHQR is manually verified; COD collections are driver-held funds until verified settlement; no cross-currency conversion source.
+- Phase 6.0 and 6.1 remain NOT READY according to their implementation reports. Their existing acceptance gates remain open.

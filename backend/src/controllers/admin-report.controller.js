@@ -1,3 +1,12 @@
-const repository = require("../repositories/admin-report.repository");
-async function dashboard(req,res,next){try{const report=await repository.getDashboard(req.validated.query);res.status(200).json({success:true,data:{report,timezone:"Asia/Phnom_Penh",definitions:{grossSales:"Order totals excluding cancelled and refunded orders; includes shipping and tax.",deliveredSales:"Order totals with delivered status.",netCollected:"Paid payment amounts less amounts currently marked refunded; refunds are full-payment records in this schema.",grossProfit:"Unavailable: no reliable cost-of-goods field."}}});}catch(e){next(e);}}
-module.exports={dashboard};
+const reportService = require("../services/reports/report.service");
+const { normalizeRange } = require("../utils/report-date-range");
+const { REPORT_METRICS } = require("../utils/report-metrics");
+
+async function dashboard(req, res, next) {
+  try {
+    const range = normalizeRange(req.validated.query);
+    const report = await reportService.getBusinessOverview(range);
+    res.status(200).json({ success: true, data: { report, timezone: range.timezone, range: { from: range.from, to: range.to }, metrics: REPORT_METRICS } });
+  } catch (error) { next(error); }
+}
+module.exports = { dashboard };
